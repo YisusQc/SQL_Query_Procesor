@@ -38,8 +38,8 @@ int main() {
   std::cout << "\n\n========== PRUEBAS DE GRAMATICA ==========\n";
 
   check(
-    grammar.getProductions().size() == 27,
-    "La gramatica contiene 27 producciones"
+    grammar.getProductions().size() == 28,
+    "La gramatica contiene 28 producciones"
   );
 
   check(

@@ -1,5 +1,11 @@
 #include "Parser.h"
 
+#include "ParseTree.h"
+#include "../ast/ASTTranslator.h"
+
+#include <memory>
+#include <exception>
+
 #include <iostream>
 #include <sstream>
 #include <iomanip>
@@ -202,10 +208,24 @@ ParseResult Parser::parse(bool showTrace, bool showDiagnostics) const {
   }
 
   // 4. Inicializar la pila.
+  // Pila sintactica.
   std::vector<Symbol> stack;
 
+  // Pila paralela con los nodos de derivacion.
+  std::vector<ParseTreeNode*> nodeStack;
+
+  // Raiz del arbol de derivacion.
+  auto parseTree = std::make_unique<ParseTreeNode>(
+    Symbol::N(NonTerminal::QUERY)
+  );
+
+  // Inicializacion del marcador EOF.
   stack.push_back(Symbol::T(TokenType::TOKEN_EOF));
+  nodeStack.push_back(nullptr);
+
+  // Simbolo inicial QUERY.
   stack.push_back(Symbol::N(NonTerminal::QUERY));
+  nodeStack.push_back(parseTree.get());
 
   // Indice del token actual.
   size_t inputIndex = 0;
@@ -239,6 +259,7 @@ ParseResult Parser::parse(bool showTrace, bool showDiagnostics) const {
     Symbol top = stack.back();
 
     const Token& lookahead = tokens[inputIndex];
+    ParseTreeNode* currentTreeNode = nodeStack.back();
 
     // CASO A: la cima es un terminal.
 
@@ -248,7 +269,15 @@ ParseResult Parser::parse(bool showTrace, bool showDiagnostics) const {
 
         std::string action = "Coincidir terminal: " + toString(top);
 
+        // Conservar el token reconocido.
+        // El marcador EOF no necesita un nodo de derivacion.
+        if (currentTreeNode != nullptr) {
+          currentTreeNode->matchedToken = lookahead;
+        }
+
+        // Desapilar ambas estructuras.
         stack.pop_back();
+        nodeStack.pop_back();
 
         // Consumir el token.
         ++inputIndex;
@@ -265,7 +294,25 @@ ParseResult Parser::parse(bool showTrace, bool showDiagnostics) const {
           if (stack.empty() && inputIndex == tokens.size()) {
 
             ParseResult result;
-            result.accepted = true;
+
+            try {
+              ASTTranslator translator;
+
+              result.ast = translator.build(*parseTree);
+
+              result.accepted = true;
+            }
+            catch (const std::exception& e) {
+              result.accepted = false;
+
+              result.message =
+                std::string("Error interno al construir AST: ") +
+                e.what();
+
+              std::cerr << result.message << "\n";
+
+              return result;
+            }
 
             std::cout
               << "\n========== ANALISIS SINTACTICO ==========\n"
@@ -321,12 +368,29 @@ ParseResult Parser::parse(bool showTrace, bool showDiagnostics) const {
       // Guardar la accion antes de modificar la pila.
       std::string action = "Aplicar P" + std::to_string(production->id) + ": " + productionToString(*production);
 
-      // Retirar el no terminal.
-      stack.pop_back();
+      // Registrar la produccion aplicada.
+      currentTreeNode->productionId = production->id;
 
-      // Insertar RHS en orden inverso.
-      for (auto it = production->rhs.rbegin(); it != production->rhs.rend(); ++it) {
-        stack.push_back(*it);
+      // Retirar el no terminal de ambas pilas.
+      stack.pop_back();
+      nodeStack.pop_back();
+
+      // Crear los hijos en el orden de la produccion.
+      for (const auto& symbol : production->rhs) {
+
+        currentTreeNode->children.push_back(
+          std::make_unique<ParseTreeNode>(symbol)
+        );
+      }
+
+      // Insertar los simbolos en orden inverso
+      // para que el primero quede en la cima.
+      for (auto it = currentTreeNode->children.rbegin();
+         it != currentTreeNode->children.rend();
+         ++it) {
+
+        stack.push_back((*it)->symbol);
+        nodeStack.push_back(it->get());
       }
 
       if (showTrace) {

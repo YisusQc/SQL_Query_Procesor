@@ -31,6 +31,8 @@ public:
     reservedWords["WHERE"] = TokenType::KEYWORD_WHERE;
     reservedWords["AND"] = TokenType::KEYWORD_AND;
     reservedWords["OR"] = TokenType::KEYWORD_OR;
+    reservedWords["TRUE"] = TokenType::BOOLEAN_LITERAL;
+    reservedWords["FALSE"] = TokenType::BOOLEAN_LITERAL;
   }
   
   bool isKeyword(const std::string& lexeme, TokenType& outType) {

@@ -1,0 +1,114 @@
+{
+  "tables": [
+    {
+      "name": "estudiantes",
+      "storage": "logical://estudiantes",
+      "columns": [
+        {
+          "name": "id",
+          "type": "INT",
+          "ordinal": 1,
+          "primary_key": true,
+          "nullable": false
+        },
+        {
+          "name": "nombre",
+          "type": "VARCHAR",
+          "ordinal": 2,
+          "primary_key": false,
+          "nullable": false
+        },
+        {
+          "name": "edad",
+          "type": "INT",
+          "ordinal": 3,
+          "primary_key": false,
+          "nullable": true
+        },
+        {
+          "name": "promedio",
+          "type": "FLOAT",
+          "ordinal": 4,
+          "primary_key": false,
+          "nullable": true
+        },
+        {
+          "name": "activo",
+          "type": "BOOLEAN",
+          "ordinal": 5,
+          "primary_key": false,
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "cursos",
+      "storage": "logical://cursos",
+      "columns": [
+        {
+          "name": "id",
+          "type": "INT",
+          "ordinal": 1,
+          "primary_key": true,
+          "nullable": false
+        },
+        {
+          "name": "nombre",
+          "type": "VARCHAR",
+          "ordinal": 2,
+          "primary_key": false,
+          "nullable": false
+        },
+        {
+          "name": "creditos",
+          "type": "INT",
+          "ordinal": 3,
+          "primary_key": false,
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "name": "matriculas",
+      "storage": "logical://matriculas",
+      "columns": [
+        {
+          "name": "id",
+          "type": "INT",
+          "ordinal": 1,
+          "primary_key": true,
+          "nullable": false
+        },
+        {
+          "name": "estudiante_id",
+          "type": "INT",
+          "ordinal": 2,
+          "primary_key": false,
+          "nullable": false
+        },
+        {
+          "name": "curso_id",
+          "type": "INT",
+          "ordinal": 3,
+          "primary_key": false,
+          "nullable": false
+        },
+        {
+          "name": "nota",
+          "type": "FLOAT",
+          "ordinal": 4,
+          "primary_key": false,
+          "nullable": true
+        },
+        {
+          "name": "aprobada",
+          "type": "BOOLEAN",
+          "ordinal": 5,
+          "primary_key": false,
+          "nullable": false
+        }
+      ]
+    }
+  ]
+}
+

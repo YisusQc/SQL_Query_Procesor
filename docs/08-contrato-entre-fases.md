@@ -1,59 +1,46 @@
-# Contrato entre fases
+# 08. Contrato entre fases (versión actualizada, Lab 6)
 
-## 1. Objetivo
+## 1. Principio
 
-Definir las estructuras de datos que permiten conectar
-las diferentes etapas del procesador SQL.
+Cada etapa recibe estructuras de datos y devuelve un resultado **sin depender de mensajes impresos por consola**. La CLI es un adaptador que muestra los resultados; las futuras interfaces de red deberán invocar la lógica como biblioteca.
 
-## 2. Salida del lexer
+## 2. Contratos implementados
 
-El lexer produce:
+| Etapa | Entrada | Salida |
+|---|---|---|
+| Lexer | `std::string` (consulta SQL) | `std::vector<Token>` terminado en `TOKEN_EOF`; puede contener `TOKEN_ERROR`. |
+| Parser LL(1) | `const std::vector<Token>&`, `Grammar`, `ParsingTable` | `ParseResult`: aceptación, diagnóstico y `std::unique_ptr<SelectStmtNode> ast` si es válida. |
+| Catálogo | `catalog/schema.json` | `CatalogManager` con tablas y columnas. |
+| Analizador semántico | `SelectStmtNode&`, `const CatalogManager&` | `SemanticResult`: validez, errores; AST decorado *in situ* cuando procede. |
+| Impresor | `const SelectStmtNode&`, `std::ostream&` | Representación textual para depuración / demostración. |
 
-std::vector<Token>
+El parser produce el AST a partir de una derivación LL(1) registrada durante el reconocimiento; `ASTTranslator` sintetiza sus nodos después de la aceptación.
 
-Cada token conserva:
+## 3. Reglas de paso entre etapas
 
-- Tipo.
-- Lexema.
-- Posición en el código fuente.
+1. Si hay `TOKEN_ERROR`, no se realiza parsing sintáctico.
+2. Si la sintaxis es inválida o `ParseResult.ast == nullptr`, no se realiza análisis semántico.
+3. Si el análisis semántico falla, no se ejecuta ni se planifica la consulta.
+4. Solo el AST validado y decorado puede entregarse a una futura fase de planificación.
 
-El vector termina con TOKEN_EOF.
+`std::unique_ptr` implica propiedad exclusiva del AST. Si un futuro planificador necesita poseerlo, debe recibirlo por movimiento o trabajar con referencias cuya vida útil esté garantizada.
 
-El lexer no asigna tipos semánticos ni interpreta el significado
-de los identificadores.
+## 4. Tipos y metadatos
 
-## 3. Entrada del parser
+La etapa semántica utiliza `DataType` (`INT`, `FLOAT`, `VARCHAR`, `BOOLEAN`, `UNKNOWN`), resuelve identificadores respecto a la tabla de `FROM` y puede incorporar casts `INT -> FLOAT`. La expansión de `SELECT *` reemplaza el comodín con columnas ordenadas por ordinal del catálogo.
 
-El parser recibe el vector de tokens mediante una referencia
-constante.
+## 5. Contrato futuro para la ejecución
 
-No modifica ni elimina los tokens originales.
+Este módulo **valida** una consulta, pero **no ejecuta SELECT ni devuelve filas**. En una fase posterior:
 
-## 4. Salida del parser
+```text
+AST validado -> Planner -> ExecutionPlan -> Executor -> QueryResult
+                                      |             |
+                                 Catalogo       Storage/Indices/Buffer
+```
 
-El parser produce ParseResult, que indica:
+Para un servidor, la recomendación es encapsular este flujo en una API de biblioteca reutilizable (`QueryService` o `SQLProcessor`), separada del `main.cpp`. No transmitir punteros C++ del AST a través de la red. Serializar respuestas y errores como datos estructurados; ver `13-integracion-servidor.md`.
 
-- Si la consulta fue aceptada.
-- Si ocurrió un error léxico.
-- El token encontrado.
-- Los tokens esperados.
-- El mensaje del diagnóstico.
+## 6. Diagnósticos
 
-## 5. Posibles fases posteriores
-
-Una futura etapa podrá incorporar:
-
-- Construcción de un árbol sintáctico o AST.
-- Validación de tablas y columnas.
-- Tabla de símbolos.
-- Comprobación de tipos.
-- Resolución de identificadores.
-- Traducción a un plan de ejecución.
-
-## 6. Extensibilidad
-
-Las fases deben mantener interfaces independientes.
-Las nuevas etapas podrán utilizar los tokens y resultados
-producidos por las fases anteriores sin modificar su lógica
-interna innecesariamente.
-
+Los errores se categorizan por etapa (léxica, sintáctica, semántica) y conservan, cuando proceda, `line`, `column`, `lexeme`, `error_code`, `message` y conjunto de `expected_tokens`. El registro de la traza y la impresión del AST son opciones de visualización, no componentes del protocolo.

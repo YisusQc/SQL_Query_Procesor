@@ -5,6 +5,9 @@
 #include "Grammar.h"
 #include "ParsingTable.h"
 
+#include "../ast/ASTNode.h"
+#include <memory>
+
 #include <vector>
 #include <string>
 
@@ -16,6 +19,9 @@ struct ParseResult {
   std::vector<TokenType> expected;
 
   std::string message;
+
+  // AST disponible solamente si la sintaxis es valida.
+  std::unique_ptr<SelectStmtNode> ast;
 };
 
 class Parser {

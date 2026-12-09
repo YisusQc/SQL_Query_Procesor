@@ -3,6 +3,9 @@
 #include "../parser/FirstFollow.h"
 #include "../parser/ParsingTable.h"
 #include "../parser/Parser.h"
+#include "../ast/ASTPrinter.h"
+#include "../catalog/CatalogManager.h"
+#include "../semantic/SemanticAnalyzer.h"
 
 #include <iostream>
 #include <fstream>
@@ -74,16 +77,39 @@ int main(int argc, char* argv[]) {
 
   Parser parser(tokens, parsingTable, grammar);
 
-  ParseResult result = parser.parse(true, true);
+  ParseResult result = parser.parse(false, true);
 
   // 6. Resultado
 
-  if (result.accepted) {
-    std::cout << "\nConsulta SQL sintácticamente válida.\n";
-    return 0;
+  if (!result.accepted || !result.ast) {
+    return 1;
   }
 
-  std::cout << "\nConsulta SQL rechazada.\n";
+  CatalogManager catalog;
+
+  if (!catalog.loadFromFile("catalog/schema.json")) {
+    std::cerr << "Error de catalogo: " << catalog.getLastError() << '\n';
+    return 1;
+  }
+
+  SemanticAnalyzer analyzer(catalog);
+
+  SemanticResult semantic = analyzer.analyze(*result.ast);
+
+  if (!semantic.valid) {
+    for (const auto& error : semantic.errors) {
+      std::cerr << "Error semantico ["
+          << error.pos.line << ":"
+          << error.pos.column << "] "
+          << error.message << '\n';
+    }
+
+    return 1;
+  }
+
+  std::cout << "\n========== AST DECORADO ==========\n";
+  ASTPrinter::print(*result.ast, std::cout);
+  std::cout << "\nConsulta semanticamente valida.\n";
 
   return 1;
 }

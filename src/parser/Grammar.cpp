@@ -227,6 +227,14 @@ Grammar::Grammar() {
       {
         Symbol::T(TokenType::STRING_LITERAL)
       }
+    },
+
+    {
+      28,
+      NonTerminal::VALUE,
+      {
+        Symbol::T(TokenType::BOOLEAN_LITERAL)
+      }
     }
   };
 }
@@ -329,6 +337,9 @@ std::string toString(const Symbol& symbol) {
 
     case TokenType::STRING_LITERAL:
       return "STRING_LITERAL";
+
+    case TokenType::BOOLEAN_LITERAL:
+      return "BOOLEAN_LITERAL";
 
     case TokenType::OP_EQUAL:
       return "OP_EQUAL";
