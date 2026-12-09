@@ -22,3 +22,12 @@ parser_tests
 .vscode/
 .idea/
 
+
+# Datos generados
+data/
+*.tbl
+benchmark
+btree_demo
+db_server
+db_client
+gen_data

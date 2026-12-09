@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # El catalogo se carga desde JSON usando nlohmann/json.
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(Threads REQUIRED)
 
 # Biblioteca compartida: Lexer + Parser LL(1) + Catalogo + AST
 
@@ -22,6 +23,7 @@ add_library(sql_core
   src/ast/ASTTranslator.cpp
   src/ast/ASTPrinter.cpp
   src/semantic/SemanticAnalyzer.cpp
+  src/index/BTree.cpp
 )
 
 target_include_directories(sql_core PUBLIC
@@ -31,15 +33,37 @@ target_include_directories(sql_core PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/src/catalog
   ${CMAKE_CURRENT_SOURCE_DIR}/src/ast
   ${CMAKE_CURRENT_SOURCE_DIR}/src/semantic
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/index
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/storage
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/execution_engine
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/network
 )
 
 target_link_libraries(sql_core PRIVATE nlohmann_json::nlohmann_json)
+target_link_libraries(sql_core PUBLIC Threads::Threads)
 
 # Aplicacion de consola
 
 add_executable(sql_processor src/app/main.cpp)
 
 target_link_libraries(sql_processor PRIVATE sql_core)
+
+# Fase 2/3: servidor y cliente TCP, y herramientas
+
+add_executable(db_server src/app/db_server.cpp)
+target_link_libraries(db_server PRIVATE sql_core)
+
+add_executable(db_client src/app/db_client.cpp)
+target_link_libraries(db_client PRIVATE Threads::Threads)
+
+add_executable(gen_data tools/gen_data.cpp)           # genera data/*.tbl
+target_link_libraries(gen_data PRIVATE sql_core)
+
+add_executable(benchmark tools/benchmark.cpp)         # Index Scan vs Full Table Scan
+target_link_libraries(benchmark PRIVATE sql_core)
+
+add_executable(btree_demo tools/btree_demo.cpp)       # visualiza splits y altura
+target_link_libraries(btree_demo PRIVATE sql_core)
 
 # Pruebas automatizadas
 
@@ -73,5 +97,8 @@ if(BUILD_TESTING)
   add_sql_test(ast_tests        ASTTests)
   add_sql_test(parser_ast_tests ParserASTTests)
   add_sql_test(semantic_tests   SemanticTests)
+  add_sql_test(btree_tests       BTreeTests)
+  add_sql_test(storage_tests     StorageTests)
+  add_sql_test(integration_tests IntegrationTests)
 endif()
 
