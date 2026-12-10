@@ -39,7 +39,7 @@ AST validado -> Planner -> ExecutionPlan -> Executor -> QueryResult
                                  Catalogo       Storage/Indices/Buffer
 ```
 
-Para un servidor, la recomendación es encapsular este flujo en una API de biblioteca reutilizable (`QueryService` o `SQLProcessor`), separada del `main.cpp`. No transmitir punteros C++ del AST a través de la red. Serializar respuestas y errores como datos estructurados; ver `13-integracion-servidor.md`.
+Para un servidor, la recomendación es encapsular este flujo en una API de biblioteca reutilizable (`QueryService` o `SQLProcessor`), separada del `main.cpp`. No transmitir punteros C++ del AST a través de la red. Serializar respuestas y errores como datos estructurados; ver `13-almacenamiento-e-indices.md`.
 
 ## 6. Diagnósticos
 

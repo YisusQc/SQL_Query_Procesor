@@ -19,7 +19,7 @@
 #include "../parser/Parser.h"
 #include "../catalog/CatalogManager.h"
 #include "../semantic/SemanticAnalyzer.h"
-#include "ReferenceExecutor.h"
+#include "QueryExecutor.h"
 
 class QueryService {
 private:
@@ -40,7 +40,7 @@ private:
     return os.str();
   }
 
-  static std::string render(const exec::QueryResult& r) {
+  static std::string render(const QueryResult& r) {
     std::vector<std::size_t> w;
     for (auto& h : r.header) w.push_back(h.size());
     std::vector<std::vector<std::string>> cells;
@@ -118,8 +118,8 @@ public:
         return os.str();
       }
 
-      // >>> Aqui se enchufa el QueryExecutor del companero <<<
-      exec::QueryResult res = exec::execute(*parsed.ast, catalog, dataDir, useIndexes ? &indexes : nullptr);
+      QueryExecutor executor(catalog, dataDir, useIndexes ? &indexes : nullptr);
+      QueryResult res = executor.execute(*parsed.ast);
       return "OK\n" + render(res);
     } catch (const std::exception& e) {
       return std::string("ERROR\nError de ejecucion: ") + e.what();

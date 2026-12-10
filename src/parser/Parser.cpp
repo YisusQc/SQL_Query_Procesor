@@ -179,8 +179,8 @@ ParseResult Parser::parse(bool showTrace, bool showDiagnostics) const {
   // 1. Comprobar errores lexicos antes del parsing.
   ParseResult lexicalResult = checkLexicalErrors();
 
-  if (!lexicalResult.accepted && showDiagnostics) {
-    printError(lexicalResult);
+  if (!lexicalResult.accepted) {
+    if (showDiagnostics) printError(lexicalResult);
     return lexicalResult;
   }
 
@@ -314,9 +314,11 @@ ParseResult Parser::parse(bool showTrace, bool showDiagnostics) const {
               return result;
             }
 
-            std::cout
-              << "\n========== ANALISIS SINTACTICO ==========\n"
-              << "Consulta aceptada correctamente.\n";
+            if (showDiagnostics) {
+              std::cout
+                << "\n========== ANALISIS SINTACTICO ==========\n"
+                << "Consulta aceptada correctamente.\n";
+            }
 
             return result;
           }

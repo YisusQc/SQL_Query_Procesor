@@ -1,4 +1,4 @@
-# 13. Almacenamiento en disco, índice B+ y servidor concurrente (Fases 1 y 3)
+# 13. Almacenamiento en disco, índice B+, ejecución y servidor concurrente
 
 ## 1. Arquitectura
 
@@ -24,7 +24,8 @@
 | Árbol B+ | `src/index/BTree.{h,cpp}` | `insert`, `search`, `rangeSearch`, `bulkLoad`, `validate`, split, log de balanceo |
 | Gestor de índices | `src/storage/IndexManager.h` | Un B+ por tabla sobre su PK `INT`; construcción por bulk load; `std::shared_mutex` |
 | Scanner | `src/execution_engine/TableScanner.h` | Seq Scan y fetch por RowID con cursor propio por consulta |
-| Ejecutor | `src/execution_engine/ReferenceExecutor.h` | WHERE (postorden), proyección, elección Index/Seq Scan |
+| Evaluador | `src/execution_engine/ExpressionEvaluator.h` | Recorrido postorden del AST, comparaciones, `AND`/`OR`, promoción INT→FLOAT (sin estado) |
+| Ejecutor | `src/execution_engine/QueryExecutor.h` | Escaneo, filtro WHERE, proyección SELECT, elección Index/Seq Scan y tiempo en ms |
 | Pipeline | `src/execution_engine/QueryService.h` | Lexer → Parser → Semántico → Ejecutor, formatea `OK`/`ERROR` |
 | Red | `src/network/` | Protocolo con prefijo de longitud y servidor multihilo |
 
@@ -55,7 +56,7 @@ Con `estudiantes` (49 B/registro) caben 83 registros por página. El catálogo m
 - Los B+ Tree son inmutables tras el bulk load; `search`/`rangeSearch` son `const` y no escriben nada.
 - `IndexManager` usa `std::shared_mutex`: `shared_lock` para consultar (varios lectores a la vez) y `unique_lock` solo para construir un índice la primera vez (doble verificación).
 - Sin bloqueos anidados → no hay posibilidad de deadlock. El log del servidor usa un `std::mutex` propio para no mezclar líneas.
-- Verificado con ThreadSanitizer (0 advertencias) en 8 hilos × 100 consultas.
+- Verificado con ThreadSanitizer (0 advertencias) en `IntegrationTests` (8 hilos × 100 consultas) y `NetworkTests` (8 clientes TCP simultáneos).
 
 ## 5. Protocolo TCP
 
@@ -68,16 +69,18 @@ Servidor → cliente : "OK\n<tabla>\n<N> fila(s) recuperada(s) en <t> ms\nAcceso
 
 `recv` se repite hasta completar la trama (lectura fragmentada). `send` usa `MSG_NOSIGNAL` y se ignora `SIGPIPE`, de modo que un cliente que se desconecta abruptamente solo termina su propio hilo, que cierra el socket.
 
-## 6. Resultados del benchmark (`./build/benchmark 1000000 2000 128`)
+## 6. Resultados del benchmark (`./build/benchmark 200000 2000 128`, macOS Intel)
 
 | Método | Consultas | µs / consulta | páginas leídas / consulta | nodos de índice |
 |---|---|---|---|---|
-| Index Scan (B+ Tree) | 2000 | ≈ 2.4 | 1 | 3 |
-| Full Table Scan | 20 | ≈ 17 600 | ≈ 7 328 | – |
+| Index Scan (B+ Tree) | 2000 | ≈ 3.7 | 1 | 3 |
+| Full Table Scan | 20 | ≈ 7 740 | ≈ 1 281 | – |
 
-Con 200 000 registros: ≈ 1 531 páginas por Full Scan frente a 1 con el índice. La ganancia crece con `n` (O(n) vs O(log n)).
-Construcción del índice (200 000 claves, `t=128`): insert uno a uno ≈ 46 ms (1101 splits) frente a bulk load ≈ 1.7 ms.
-*(Los tiempos exactos dependen de la máquina; repitan la medición en la suya para el informe.)*
+El Index Scan fue ≈ 2 100 veces más rápido por consulta. Construcción del índice con 200 000 claves (`t = 128`): inserción uno a uno en orden aleatorio ≈ 50 ms (1 061 splits, altura 3) frente a carga masiva ≈ 2.9 ms (altura 3). La ganancia crece con `n` (O(n) frente a O(log n)). *Los tiempos exactos dependen de la máquina.*
+
+## 6.1 Pruebas
+
+`BTreeTests` y `StorageTests` cubren la Fase 1; `ExecutorTests` compara 63 consultas valor por valor con un cálculo independiente; `NetworkTests` cubre el protocolo (lectura fragmentada, tramas pegadas, respuestas grandes), los errores desde clientes TCP, las desconexiones abruptas y 8 clientes simultáneos con comparación exacta del contenido devuelto. Las suites de concurrencia se verificaron con ThreadSanitizer (0 advertencias) y con AddressSanitizer/UBSan.
 
 ## 7. Limitaciones conocidas
 

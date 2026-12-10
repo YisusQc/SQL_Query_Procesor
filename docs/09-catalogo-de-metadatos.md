@@ -34,7 +34,7 @@ La propuesta del laboratorio utiliza:
 | `cursos` | `logical://cursos` | `id INT`, `nombre VARCHAR`, `creditos INT` |
 | `matriculas` | `logical://matriculas` | `id INT`, `estudiante_id INT`, `curso_id INT`, `nota FLOAT`, `aprobada BOOLEAN` |
 
-`PRIMARY KEY` y `nullable` son restricciones de esquema almacenadas para futuras etapas. Todavía no se comprueban sobre filas ni se implementan relaciones de clave foránea.
+`PRIMARY KEY` y `nullable` son restricciones de esquema. La clave primaria `INT` se usa para decidir qué columna se indexa con el B+ Tree (ver `13-almacenamiento-e-indices.md`); ninguna de las dos se comprueba sobre las filas al leerlas, y no se implementan relaciones de clave foránea.
 
 ## 5. Estructuras internas
 

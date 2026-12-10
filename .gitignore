@@ -31,3 +31,5 @@ btree_demo
 db_server
 db_client
 gen_data
+bin/
+build/
