@@ -48,7 +48,7 @@ add_executable(sql_processor src/app/main.cpp)
 
 target_link_libraries(sql_processor PRIVATE sql_core)
 
-# Fase 2/3: servidor y cliente TCP, y herramientas
+# Servidor y cliente TCP, y herramientas
 
 add_executable(db_server src/app/db_server.cpp)
 target_link_libraries(db_server PRIVATE sql_core)
@@ -100,5 +100,7 @@ if(BUILD_TESTING)
   add_sql_test(btree_tests       BTreeTests)
   add_sql_test(storage_tests     StorageTests)
   add_sql_test(integration_tests IntegrationTests)
+  add_sql_test(executor_tests    ExecutorTests)
+  add_sql_test(network_tests     NetworkTests)
 endif()
 
