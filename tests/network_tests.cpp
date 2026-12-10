@@ -131,11 +131,11 @@ int main() {
     std::string r0 = ask(fd, "SELECT * FROM estudiantes WHERE edad > 100;");
     check(r0.rfind("OK\n", 0) == 0 && r0.find("0 fila(s) recuperada(s)") != std::string::npos, "0 filas -> OK, sin error");
     std::string e1 = ask(fd, "SELECT * FROM estudiantes WHERE id = #;");
-    check(e1.rfind("ERROR\n", 0) == 0 && e1.find("lexico") != std::string::npos, "error lexico -> ERROR");
+    check(e1.rfind("ERROR\n", 0) == 0 && e1.find("ERROR LEXICO") != std::string::npos, "error lexico -> ERROR");
     std::string e2 = ask(fd, "SELEC * FROM estudiantes;");
-    check(e2.rfind("ERROR\n", 0) == 0 && e2.find("sintactico") != std::string::npos, "error sintactico -> ERROR");
+    check(e2.rfind("ERROR\n", 0) == 0 && e2.find("ERROR SINTACTICO") != std::string::npos, "error sintactico -> ERROR");
     std::string e3 = ask(fd, "SELECT zzz FROM estudiantes;");
-    check(e3.rfind("ERROR\n", 0) == 0 && e3.find("semantico") != std::string::npos, "error semantico -> ERROR");
+    check(e3.rfind("ERROR\n", 0) == 0 && e3.find("ERROR SEMANTICO") != std::string::npos, "error semantico -> ERROR");
     std::string e4 = ask(fd, "");
     check(e4.rfind("ERROR\n", 0) == 0, "trama vacia -> ERROR sin cortar la conexion");
     std::string ok = ask(fd, "SELECT id FROM cursos WHERE id = 5;");

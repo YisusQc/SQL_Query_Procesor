@@ -40,6 +40,45 @@ private:
     return os.str();
   }
 
+  // Diagnosticos detallados (mismo formato que sql_processor / Parser::printError).
+  static std::string formatParseError(const ParseResult& r) {
+    std::ostringstream os;
+    if (r.lexicalError) {
+      os << "========== ERROR LEXICO ==========\n"
+         << r.message << "\n"
+         << "Linea: " << r.found.pos.line << ", columna: " << r.found.pos.column << "\n"
+         << "Lexema: '" << r.found.lexeme << "'";
+      return os.str();
+    }
+    os << "========== ERROR SINTACTICO ==========\n"
+       << r.message << "\n"
+       << "Linea: " << r.found.pos.line << ", columna: " << r.found.pos.column << "\n"
+       << "Token encontrado: " << toString(Symbol::T(r.found.type));
+    if (!r.found.lexeme.empty()) os << " ('" << r.found.lexeme << "')";
+    os << "\nTokens esperados: ";
+    if (r.expected.empty()) {
+      os << "ninguno";
+    } else {
+      for (std::size_t i = 0; i < r.expected.size(); ++i) {
+        os << toString(Symbol::T(r.expected[i]));
+        if (i + 1 < r.expected.size()) os << ", ";
+      }
+    }
+    return os.str();
+  }
+
+  static std::string formatSemanticErrors(const SemanticResult& sem) {
+    std::ostringstream os;
+    os << "========== ERROR SEMANTICO ==========\n"
+       << "La consulta es sintacticamente correcta, pero no es valida segun el catalogo.\n";
+    for (std::size_t i = 0; i < sem.errors.size(); ++i) {
+      const auto& e = sem.errors[i];
+      os << "Error semantico [" << e.pos.line << ":" << e.pos.column << "] " << e.message;
+      if (i + 1 < sem.errors.size()) os << "\n";
+    }
+    return os.str();
+  }
+
   static std::string render(const QueryResult& r) {
     std::vector<std::size_t> w;
     for (auto& h : r.header) w.push_back(h.size());
@@ -100,22 +139,13 @@ public:
       Parser parser(tokens, parsingTable, grammar);
       ParseResult parsed = parser.parse(false, false);   // sin imprimir en consola
       if (!parsed.accepted || !parsed.ast) {
-        std::ostringstream os;
-        os << "ERROR\n" << (parsed.lexicalError ? "Error lexico" : "Error sintactico")
-           << " [" << parsed.found.pos.line << ":" << parsed.found.pos.column << "] "
-           << parsed.message;
-        return os.str();
+        return "ERROR\n" + formatParseError(parsed);
       }
 
       SemanticAnalyzer analyzer(catalog);
       SemanticResult sem = analyzer.analyze(*parsed.ast);
       if (!sem.valid) {
-        std::ostringstream os;
-        os << "ERROR\n";
-        for (auto& e : sem.errors)
-          os << "Error semantico [" << e.pos.line << ":" << e.pos.column << "] "
-             << e.message << "\n";
-        return os.str();
+        return "ERROR\n" + formatSemanticErrors(sem);
       }
 
       QueryExecutor executor(catalog, dataDir, useIndexes ? &indexes : nullptr);
