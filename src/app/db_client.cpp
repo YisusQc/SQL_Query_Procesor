@@ -13,7 +13,7 @@ int main(int argc, char* argv[]) {
 
   std::signal(SIGPIPE, SIG_IGN);
   int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-  proto::noSigPipe(fd);
+  proto::tune(fd);
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
   addr.sin_port = htons(static_cast<uint16_t>(port));

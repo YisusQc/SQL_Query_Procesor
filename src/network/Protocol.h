@@ -5,26 +5,30 @@
 // Respuesta: 1a linea "OK" o "ERROR"; el resto es el cuerpo.
 
 #include <arpa/inet.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 #include <cstdint>
+#include <cstring>
 #include <string>
 
-// macOS no define MSG_NOSIGNAL: se usa SO_NOSIGPIPE en el socket (ver noSigPipe).
+// macOS no define MSG_NOSIGNAL: se usa SO_NOSIGPIPE en el socket (ver tune).
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
 #endif
 
 namespace proto {
 
-// Evita que escribir en un socket cerrado mate el proceso con SIGPIPE (macOS/BSD).
-inline void noSigPipe(int fd) {
-#ifdef SO_NOSIGPIPE
+// Ajustes de cada socket:
+//  - TCP_NODELAY: sin retardo de Nagle, para que una respuesta corta no espere ~40 ms.
+//  - SO_NOSIGPIPE (macOS/BSD): escribir en un socket cerrado no mata el proceso con SIGPIPE.
+inline void tune(int fd) {
   int one = 1;
+  setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+#ifdef SO_NOSIGPIPE
   setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
-#else
-  (void)fd;
 #endif
 }
 
@@ -49,10 +53,14 @@ inline bool recvAll(int fd, char* data, std::size_t n) {
   return true;
 }
 
+// La cabecera y el cuerpo se envian en UN solo send(): dos envios separados
+// disparan la interaccion Nagle + ACK retardado y anaden decenas de ms.
 inline bool sendFrame(int fd, const std::string& msg) {
+  std::string frame(4 + msg.size(), '\0');
   uint32_t len = htonl(static_cast<uint32_t>(msg.size()));
-  return sendAll(fd, reinterpret_cast<const char*>(&len), 4) &&
-         sendAll(fd, msg.data(), msg.size());
+  std::memcpy(&frame[0], &len, 4);
+  std::memcpy(&frame[4], msg.data(), msg.size());
+  return sendAll(fd, frame.data(), frame.size());
 }
 
 inline bool recvFrame(int fd, std::string& out) {
