@@ -106,10 +106,15 @@ sql> SELECT id, nombre, edad FROM estudiantes WHERE id >= 100 AND id <= 102;
 Acceso: Index Scan (B+ Tree sobre 'id') | paginas leidas: 1 | nodos de indice visitados: 2
 Tiempo de respuesta (ida y vuelta): 0.193 ms
 sql> SELEC * FROM x;
-[ERROR] Error sintactico [1:1] Error sintactico.
+[ERROR]
+========== ERROR SINTACTICO ==========
+Error sintactico.
+Linea: 1, columna: 1
+Token encontrado: IDENTIFIER ('SELEC')
+Tokens esperados: KEYWORD_SELECT
 ```
 
-Las consultas con errores léxicos, sintácticos o semánticos devuelven `[ERROR] ...` sin cerrar la conexión. Para comparar sin índices, iniciar el servidor con `DB_NO_INDEX=1 ./bin/db_server ...` (siempre Seq Scan).
+Las consultas con errores léxicos, sintácticos o semánticos devuelven `[ERROR]` con un diagnóstico detallado (línea/columna, lexema o token encontrado, tokens esperados según la tabla LL(1), o la tabla/columna inexistente) sin cerrar la conexión. Para comparar sin índices, iniciar el servidor con `DB_NO_INDEX=1 ./bin/db_server ...` (siempre Seq Scan).
 
 **Demostración de concurrencia:** con el servidor levantado, `./tools/test_concurrencia.sh 5432` lanza 5 clientes simultáneos sobre la misma tabla (resultados válidos, 0 filas y error) y luego termina abruptamente a un cliente (`kill -9`) mientras otros siguen consultando.
 

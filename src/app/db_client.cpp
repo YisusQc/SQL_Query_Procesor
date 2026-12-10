@@ -46,7 +46,7 @@ int main(int argc, char* argv[]) {
     std::string status = resp.substr(0, nl);
     std::string body = nl == std::string::npos ? "" : resp.substr(nl + 1);
     if (status == "OK") std::cout << body;
-    else                std::cout << "[ERROR] " << body << "\n";
+    else                std::cout << "[ERROR]\n" << body << "\n";
     std::cout << "Tiempo de respuesta (ida y vuelta): " << ms << " ms\n";
   }
   ::close(fd);
