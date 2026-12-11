@@ -1,48 +1,65 @@
-# Conjuntos FIRST y FOLLOW
+# 04. FIRST, FOLLOW y prueba de condición LL(1)
 
-## 1. FIRST
+`FirstFollow` (`src/parser/FirstFollow.cpp`) calcula conjuntos a partir de las **28 producciones** mediante iteraciones hasta punto fijo. Usa `std::map<NonTerminal,std::set<TokenType>>` y un `std::set<NonTerminal>` para la nulabilidad: ε no es un token.
 
-FIRST(A) contiene los terminales que pueden aparecer al inicio
-de alguna cadena derivada del no terminal A.
+## FIRST
 
-Si una producción puede generar la cadena vacía, se indica
-que el no terminal es nullable.
+FIRST(A) reúne los terminales que pueden iniciar alguna derivación de A. Si A genera cadena vacía, se marca nullable.
 
-## 2. FOLLOW
+| No terminal | FIRST |
+|---|---|
+| QUERY | SELECT |
+| SELECT_CLAUSE | SELECT |
+| PROJECTION | STAR, IDENTIFIER |
+| COLUMN_LIST | IDENTIFIER |
+| COLUMN_TAIL | COMMA, ε |
+| FROM_CLAUSE | FROM |
+| WHERE_OPT | WHERE, ε |
+| EXPRESSION | IDENTIFIER |
+| OR_TAIL | OR, ε |
+| AND_EXPRESSION | IDENTIFIER |
+| AND_TAIL | AND, ε |
+| CONDITION | IDENTIFIER |
+| RELATIONAL_OPERATOR | =, <>, <, >, <=, >= |
+| VALUE | IDENTIFIER, INTEGER_LITERAL, DECIMAL_LITERAL, STRING_LITERAL, **BOOLEAN_LITERAL** |
 
-FOLLOW(A) contiene los terminales que pueden aparecer
-inmediatamente después del no terminal A en alguna derivación.
+En la tabla se abrevia KEYWORD_SELECT como SELECT, etc.; los códigos exactos están en `Token.h`.
 
-Para el símbolo inicial QUERY se agrega TOKEN_EOF.
+## FOLLOW
 
-## 3. Representación
+FOLLOW(A) reúne los terminales que pueden aparecer después de A. Se inicializa `FOLLOW(QUERY)={TOKEN_EOF}`.
 
-El proyecto utiliza:
+| No terminal | FOLLOW |
+|---|---|
+| QUERY | TOKEN_EOF |
+| SELECT_CLAUSE | KEYWORD_FROM |
+| PROJECTION | KEYWORD_FROM |
+| COLUMN_LIST | KEYWORD_FROM |
+| COLUMN_TAIL | KEYWORD_FROM |
+| FROM_CLAUSE | KEYWORD_WHERE, SEMICOLON |
+| WHERE_OPT | SEMICOLON |
+| EXPRESSION | SEMICOLON |
+| OR_TAIL | SEMICOLON |
+| AND_EXPRESSION | KEYWORD_OR, SEMICOLON |
+| AND_TAIL | KEYWORD_OR, SEMICOLON |
+| CONDITION | KEYWORD_AND, KEYWORD_OR, SEMICOLON |
+| RELATIONAL_OPERATOR | IDENTIFIER, INTEGER_LITERAL, DECIMAL_LITERAL, STRING_LITERAL, BOOLEAN_LITERAL |
+| VALUE | KEYWORD_AND, KEYWORD_OR, SEMICOLON |
 
-- std::set<TokenType> para los terminales.
-- std::set<NonTerminal> para los no terminales nullable.
-- Un bool independiente para indicar si una secuencia deriva epsilon.
+## Algoritmo de punto fijo
 
-Epsilon no se representa como TokenType porque no es un token
-que aparezca en la entrada.
+1. Inicializar FIRST/FOLLOW vacíos; colocar EOF en FOLLOW del símbolo inicial.
+2. Para cada producción `A -> α`, añadir `FIRST(α)` a FIRST(A); si α puede desaparecer, marcar A nullable.
+3. Repetir hasta que no haya cambios.
+4. Para cada no terminal B en `A -> α B β`, añadir `FIRST(β) - {ε}` a FOLLOW(B); si β es nullable, añadir FOLLOW(A) a FOLLOW(B).
+5. Repetir hasta convergencia.
 
-## 4. Algoritmo
+## Validación LL(1)
 
-Los conjuntos se calculan mediante iteraciones de punto fijo.
+Para alternativas de A se comprueba que sus conjuntos **SELECT** no se solapen. `SELECT(A -> α) = FIRST(α)` sin ε; si α es nullable, se añade FOLLOW(A). Por ejemplo:
 
-Se recorren las producciones y se agregan los terminales que
-pueden deducirse. El proceso continúa hasta que ninguna
-iteración modifica los conjuntos.
+- `PROJECTION -> STAR`: SELECT `{STAR}`; `PROJECTION -> COLUMN_LIST`: `{IDENTIFIER}`.
+- `WHERE_OPT -> KEYWORD_WHERE EXPRESSION`: `{KEYWORD_WHERE}`; `WHERE_OPT -> ε`: `{SEMICOLON}`.
+- `AND_TAIL -> KEYWORD_AND ...`: `{KEYWORD_AND}`; `AND_TAIL -> ε`: `{KEYWORD_OR,SEMICOLON}`.
 
-## 5. Validación LL(1)
-
-Para cada no terminal con alternativas:
-
-1. Se comparan los FIRST de sus producciones.
-2. Se comprueba que las alternativas no compartan terminales.
-3. Si una alternativa produce epsilon, se compara FIRST
-   de las demás alternativas con FOLLOW del no terminal.
-
-Si se cumplen estas condiciones, no existen conflictos
-predictivos para la gramática.
-
+`findLL1Conflicts()` devuelve el no terminal, lookahead y los ID de las dos producciones si existen conflictos. En el proyecto esta verificación se ejecuta cuando se crea `QueryService`, **una sola vez al iniciar el servicio**, no en cada consulta SQL.

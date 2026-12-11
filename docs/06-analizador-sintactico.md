@@ -1,75 +1,48 @@
-# Analizador sintáctico LL(1)
+# 06. Parser predictivo LL(1) no recursivo
 
-## 1. Objetivo
+## Contrato
 
-Verificar que la secuencia de tokens generada por el lexer
-cumpla la gramática definida.
+Recibe `const std::vector<Token>&`, `const ParsingTable&`, `const Grammar&` y retorna `ParseResult`:
 
-Se utiliza un analizador predictivo no recursivo.
+```cpp
+struct ParseResult {
+    bool accepted = false;
+    bool lexicalError = false;
+    Token found{};
+    std::vector<TokenType> expected;
+    std::string message;
+    std::unique_ptr<SelectStmtNode> ast;
+};
+```
 
-## 2. Estructuras
+La llamada del servidor es `parser.parse(false, false)`: no imprime traza ni diagnósticos; devuelve datos para que `QueryService` construya la respuesta TCP. La consola de laboratorio puede habilitar mensajes.
 
-El parser utiliza:
+## Reconocimiento LL(1)
 
-- Una pila explícita de símbolos.
-- Un vector constante de tokens.
-- Un índice para recorrer la entrada.
-- La tabla predictiva LL(1).
+1. Inspeccionar previamente todos los tokens por `TOKEN_ERROR`.
+2. Comprobar que la tabla no tenga conflictos y que el vector acabe en `TOKEN_EOF`.
+3. Inicializar `stack` con EOF al fondo y QUERY arriba, y `nodeStack` paralela con punteros a `ParseTreeNode`.
+4. Iterar sin llamadas recursivas del parser: si el tope es terminal, hacer `MATCH`; si es no terminal, buscar `M[A,lookahead]` y expandir el lado derecho **en orden inverso**.
+5. En una expansión, registrar `productionId` y crear hijos del árbol de derivación en orden original. En `MATCH`, copiar `Token` al terminal de la derivación.
+6. Al consumir el EOF y vaciar la pila, llamar `ASTTranslator::build(parseTree)`; retornar `accepted=true` y AST no nulo.
 
-## 3. Inicialización
+## Diagnóstico
 
-La pila comienza con:
+- **Léxico:** `TOKEN_ERROR` encontrado: se devuelve `lexicalError=true`, `found.lexeme`, `found.pos`. No se inicia la pila predictiva.
+- **Sintáctico, terminal incorrecto:** devolver `found` y el terminal requerido.
+- **Sintáctico, celda vacía:** devolver `found` y el conjunto de terminales de la fila de `ParsingTable`.
+- **AST:** solo se construye si la sintaxis tuvo éxito. Ante fallo, `ast == nullptr`; se detiene la cadena de fases.
 
-TOKEN_EOF
-QUERY
+Ejemplo: `SELECT FROM estudiantes;` -> `KEYWORD_FROM` encontrado en `1:8`, se esperaba `STAR` o `IDENTIFIER`. `SELECT nombre FROM;` -> `SEMICOLON` encontrado donde se esperaba `IDENTIFIER`.
 
-QUERY queda en la cima y es el primer símbolo procesado.
+## Trazas
 
-## 4. Algoritmo
+La opción `showTrace` de `parse(true, true)` imprime paso, pila, entrada restante y acción (producción aplicada o coincidencia). La opción `showDiagnostics` controla la impresión de mensajes. En el servicio TCP ambas se desactivan para no mezclar salidas de clientes.
 
-En cada iteración se consulta:
+## Complejidad
 
-- El símbolo de la cima.
-- El token actual de entrada.
+Con gramática fija y un único token de anticipación, el reconocimiento LL(1) consume una entrada de longitud n en orden lineal respecto de sus tokens. El árbol de derivación ocupa memoria proporcional a la cantidad de símbolos y producciones aplicadas; el AST usa `unique_ptr` para propiedad exclusiva. La implementación hace representaciones de pila/entrada únicamente cuando se solicita traza; ese coste de depuración no es parte del camino del servidor.
 
-Si la cima es un terminal:
+## AST y SDT
 
-- Si coincide con el token actual, ambos avanzan.
-- Si no coincide, se genera un error sintáctico.
-
-Si la cima es un no terminal:
-
-- Se consulta la tabla predictiva.
-- Si existe una producción, se retira el no terminal.
-- Se insertan los símbolos del lado derecho en orden inverso.
-
-Si coinciden los marcadores TOKEN_EOF, el análisis termina
-correctamente.
-
-## 5. Manejo de errores
-
-Los errores léxicos se detectan antes de iniciar el análisis
-sintáctico.
-
-Los errores sintácticos incluyen:
-
-- Línea y columna.
-- Token encontrado.
-- Tokens esperados.
-
-El parser se detiene ante el primer error.
-
-## 6. Complejidad
-
-Sea n la cantidad de tokens de entrada.
-
-El análisis predictivo consume cada token una vez y aplica
-las producciones mediante una pila.
-
-Para esta gramática, cuyo tamaño es fijo, el análisis tiene
-comportamiento lineal respecto a la longitud de la entrada:
-O(n).
-
-El almacenamiento auxiliar de la pila depende de la cantidad
-de símbolos pendientes de procesar.
-
+El parser es **no recursivo**; `ASTTranslator` recorre *después* el árbol de derivación. No utiliza el antiguo `ASTBuilder` en la ruta de producción; ver [11. SDT](11-traduccion-dirigida-por-la-sintaxis.md).

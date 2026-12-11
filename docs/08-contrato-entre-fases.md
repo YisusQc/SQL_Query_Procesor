@@ -1,46 +1,47 @@
-# 08. Contrato entre fases (versión actualizada, Lab 6)
+# 08. Contratos entre fases: versión integrada con ejecución y red
 
-## 1. Principio
+## Principio
 
-Cada etapa recibe estructuras de datos y devuelve un resultado **sin depender de mensajes impresos por consola**. La CLI es un adaptador que muestra los resultados; las futuras interfaces de red deberán invocar la lógica como biblioteca.
+Dentro del proceso se transmiten **estructuras C++**, no texto formateado. El texto aparece únicamente en el límite de `QueryService`, donde se devuelve al cliente TCP el estado más una tabla o un diagnóstico.
 
-## 2. Contratos implementados
-
-| Etapa | Entrada | Salida |
+| Origen | Destino | Contrato real |
 |---|---|---|
-| Lexer | `std::string` (consulta SQL) | `std::vector<Token>` terminado en `TOKEN_EOF`; puede contener `TOKEN_ERROR`. |
-| Parser LL(1) | `const std::vector<Token>&`, `Grammar`, `ParsingTable` | `ParseResult`: aceptación, diagnóstico y `std::unique_ptr<SelectStmtNode> ast` si es válida. |
-| Catálogo | `catalog/schema.json` | `CatalogManager` con tablas y columnas. |
-| Analizador semántico | `SelectStmtNode&`, `const CatalogManager&` | `SemanticResult`: validez, errores; AST decorado *in situ* cuando procede. |
-| Impresor | `const SelectStmtNode&`, `std::ostream&` | Representación textual para depuración / demostración. |
+| Cliente TCP → TCPServer | `proto::recvFrame()` | Trama `[uint32_t longitud big-endian][bytes SQL]` |
+| TCPServer → QueryService | Callback `std::function<std::string(const std::string&)>` | SQL en `const std::string&` |
+| QueryService → Lexer | `Lexer(sql).tokenize()` | `std::vector<Token>` |
+| Lexer → Parser | `Parser(tokens, table, grammar)` | `const std::vector<Token>&` |
+| Parser → ASTTranslator | `ParseTreeNode` | Derivación temporal con producción y token |
+| Parser → servicio | `ParseResult` | `bool accepted`, `bool lexicalError`, `Token found`, esperados, `unique_ptr<SelectStmtNode> ast` |
+| Servicio → SemanticAnalyzer | `analyze(*parsed.ast)` | `SelectStmtNode&` + `CatalogManager` |
+| Semántico → servicio | `SemanticResult` | `valid` + `std::vector<SemanticError>`; AST decorado *in situ* |
+| Servicio → QueryExecutor | `execute(*parsed.ast)` | `const SelectStmtNode&` ya validado |
+| Ejecutor → servicio | `QueryResult` | `header`, `rows`, `ms`, `access`, `pagesRead`, `indexNodes` |
+| Servicio → TCPServer → cliente | `std::string` | `OK\n<tabla y métricas>` o `ERROR\n<detalle>` |
 
-El parser produce el AST a partir de una derivación LL(1) registrada durante el reconocimiento; `ASTTranslator` sintetiza sus nodos después de la aceptación.
+## Tipos internos y propiedad
 
-## 3. Reglas de paso entre etapas
+- `TokenType`, `NonTerminal`, `DataType` y `SemanticErrorCode`: enumeraciones fuertemente tipadas (`enum class`).
+- `Token`: `TokenType`, `std::string lexeme`, `Position{int line,int column}`.
+- `Production`: `int id`, `NonTerminal lhs`, `std::vector<Symbol> rhs`.
+- `ParseTreeNode`: `std::optional<Token>` para terminales, `std::unique_ptr` para hijos.
+- `ParseResult.ast`: `std::unique_ptr<SelectStmtNode>`; propiedad exclusiva del AST durante el análisis y la ejecución. **No se envía el AST por TCP**.
+- `DataType`: `INT`, `FLOAT`, `VARCHAR`, `BOOLEAN`, `UNKNOWN`.
+- `tbl::Value`: `std::variant<int32_t, double, std::string, bool>`; `tbl::Tuple = std::vector<tbl::Value>`; `QueryResult.rows = std::vector<tbl::Tuple>`.
 
-1. Si hay `TOKEN_ERROR`, no se realiza parsing sintáctico.
-2. Si la sintaxis es inválida o `ParseResult.ast == nullptr`, no se realiza análisis semántico.
-3. Si el análisis semántico falla, no se ejecuta ni se planifica la consulta.
-4. Solo el AST validado y decorado puede entregarse a una futura fase de planificación.
+## Reglas de paso
 
-`std::unique_ptr` implica propiedad exclusiva del AST. Si un futuro planificador necesita poseerlo, debe recibirlo por movimiento o trabajar con referencias cuya vida útil esté garantizada.
+1. Si hay `TOKEN_ERROR`, **no se inicia** el reconocimiento sintáctico.
+2. Si el parser falla o no hay AST, **no se analiza** semántica.
+3. Si el catálogo no resuelve la consulta o la comprobación de tipos falla, **no se ejecuta**.
+4. Si es válida, `QueryExecutor` aplica `WHERE` y `SELECT` sobre las filas; `QueryService` formatea el resultado.
+5. Los errores del ejecutor o apertura de datos se capturan con `std::exception` en `QueryService` y se convierten en `ERROR\nError de ejecucion: ...`.
 
-## 4. Tipos y metadatos
+## Estado compartido y concurrencia
 
-La etapa semántica utiliza `DataType` (`INT`, `FLOAT`, `VARCHAR`, `BOOLEAN`, `UNKNOWN`), resuelve identificadores respecto a la tabla de `FROM` y puede incorporar casts `INT -> FLOAT`. La expansión de `SELECT *` reemplaza el comodín con columnas ordenadas por ordinal del catálogo.
+`QueryService` construye una sola vez `Grammar`, `FirstFollow`, `ParsingTable` y `CatalogManager`; mantiene `IndexManager` compartido. `run(sql) const` crea objetos locales por petición: `Lexer`, `tokens`, `Parser`, `ParseResult`/AST, `SemanticAnalyzer`, `QueryExecutor` y `TableScanner` dentro de éste. La vida de `tokens` cubre todo `Parser::parse`; la del AST cubre toda la semántica y ejecución. Un fallo de una consulta no modifica los resultados de otro cliente.
 
-## 5. Contrato futuro para la ejecución
+## Protocolo exacto del repositorio
 
-Este módulo **valida** una consulta, pero **no ejecuta SELECT ni devuelve filas**. En una fase posterior:
+**No es JSON** y no tiene `request_id`: la primera línea es `OK` o `ERROR`, seguida del cuerpo. La capa TCP lo encapsula con un prefijo de **4 bytes big-endian** para delimitar la trama. El cliente puede enviar más de una consulta en la misma conexión; cada una recibe una respuesta en orden.
 
-```text
-AST validado -> Planner -> ExecutionPlan -> Executor -> QueryResult
-                                      |             |
-                                 Catalogo       Storage/Indices/Buffer
-```
-
-Para un servidor, la recomendación es encapsular este flujo en una API de biblioteca reutilizable (`QueryService` o `SQLProcessor`), separada del `main.cpp`. No transmitir punteros C++ del AST a través de la red. Serializar respuestas y errores como datos estructurados; ver `13-almacenamiento-e-indices.md`.
-
-## 6. Diagnósticos
-
-Los errores se categorizan por etapa (léxica, sintáctica, semántica) y conservan, cuando proceda, `line`, `column`, `lexeme`, `error_code`, `message` y conjunto de `expected_tokens`. El registro de la traza y la impresión del AST son opciones de visualización, no componentes del protocolo.
+Ver [14. Integración](14-integracion-analizador-ejecutor-red.md) para el recorrido real y el tratamiento del catálogo lógico/físico.

@@ -1,42 +1,39 @@
-# Tabla de análisis predictivo LL(1)
+# 05. Tabla predictiva LL(1)
 
-## 1. Objetivo
+`ParsingTable` construye `M[A,a]` como `std::map<NonTerminal,std::map<TokenType,int>>` (`int` = ID de producción). El mapa es disperso: una celda ausente implica error sintáctico. El código la calcula desde `Grammar` y `FirstFollow`, no mediante una matriz codificada a mano.
 
-La tabla predictiva permite seleccionar una producción
-utilizando el no terminal de la cima de la pila y el siguiente
-token de entrada.
+## Construcción
 
-## 2. Representación
+Para `A -> α`:
 
-La tabla se representa mediante:
+1. Registrar la producción en `M[A,a]` para cada `a ∈ FIRST(α)` que sea terminal.
+2. Si α es nullable, registrarla en `M[A,b]` para todo `b ∈ FOLLOW(A)`.
+3. Si una celda ya tiene **otra** producción, marcar la tabla inválida e informar el conflicto.
 
-M[NonTerminal][TokenType] = production_id
+## Extracto verificable (los demás operadores son análogos)
 
-Cada fila corresponde a un no terminal y cada columna
-a un terminal de entrada.
+| Fila A | Lookahead a | M[A,a] | Interpretación |
+|---|---|---|---|
+| QUERY | KEYWORD_SELECT | P1 | Inicio de consulta |
+| PROJECTION | STAR | P3 | Seleccionar todas las columnas |
+| PROJECTION | IDENTIFIER | P4 | Lista explícita |
+| COLUMN_TAIL | COMMA | P6 | Continuar columnas |
+| COLUMN_TAIL | KEYWORD_FROM | P7 | Terminar lista (ε) |
+| WHERE_OPT | KEYWORD_WHERE | P9 | Entrar al WHERE |
+| WHERE_OPT | SEMICOLON | P10 | Omitir WHERE (ε) |
+| OR_TAIL | KEYWORD_OR | P12 | Continuar OR |
+| OR_TAIL | SEMICOLON | P13 | Terminar OR (ε) |
+| AND_TAIL | KEYWORD_AND | P15 | Continuar AND |
+| AND_TAIL | KEYWORD_OR / SEMICOLON | P16 | Terminar AND (ε) |
+| RELATIONAL_OPERATOR | OP_GREATER_EQUAL | P23 | Comparación >= |
+| VALUE | BOOLEAN_LITERAL | P28 | TRUE o FALSE |
 
-## 3. Construcción
+## Papel en los errores
 
-Para cada producción A -> alpha:
+Si se espera `PROJECTION` y llega `KEYWORD_FROM`, `getProduction(PROJECTION, KEYWORD_FROM)` devuelve `nullptr`. El parser llama a `getExpectedTokens(PROJECTION)`, que recoge las claves de esa fila: `{STAR, IDENTIFIER}`. Esto da un diagnóstico preciso **sin codificar un mensaje especial para SELECT**.
 
-- Se inserta la producción en M[A, a] para cada
-  terminal a perteneciente a FIRST(alpha).
-- Si alpha puede derivar epsilon, se inserta la producción
-  en M[A, b] para cada b perteneciente a FOLLOW(A).
+Si el tope es terminal y no coincide con el lookahead, el esperado es ese **único** terminal. Ambos casos conservan `Token.pos` para línea y columna.
 
-## 4. Conflictos
+## API
 
-Si una celda intenta recibir dos producciones diferentes,
-se detecta un conflicto LL(1).
-
-La tabla se considera válida cuando no existen conflictos.
-
-## 5. Uso
-
-El parser consulta la tabla mediante:
-
-getProduction(nonTerminal, lookahead)
-
-Si la celda está vacía, se informa un error sintáctico
-y se obtienen los terminales esperados de esa fila.
-
+`getProduction(nt, lookahead)`, `hasEntry(...)`, `getExpectedTokens(nt)`, `isValid()`, `printTable()` y `getTerminals()`. No confundir una tabla LL(1) con el catálogo de tablas/columnas ni con los datos SQL.

@@ -1,95 +1,56 @@
-# 09. Catálogo de metadatos (tabla de símbolos del esquema)
+# 09. Catálogo de metadatos: fuente de verdad del esquema
 
-## 1. Propósito
+## Pregunta fundamental
 
-El catálogo del sistema reúne información acerca de las tablas y sus atributos. En el **Lab 6** permite resolver nombres y verificar tipos **sin acceder a registros ni páginas de datos**. El catálogo de metadatos no debe confundirse con la pequeña tabla de palabras reservadas del lexer (`Keywords.h`).
+**¿Se sigue usando `catalog/schema.json` ahora que hay datos físicos en disco? Sí.** `QueryService` ejecuta `catalog.loadFromFile(schemaPath)` en su constructor. El analizador semántico usa esos metadatos para resolver nombres y tipos; `TableScanner` también usa ese mismo esquema para deserializar correctamente las filas y localizar el archivo físico.
 
-La fuente inicial de datos es `catalog/schema.json`. `CatalogManager` carga ese archivo al iniciar el procesamiento o al preparar el servicio y conserva sus metadatos en memoria.
+## Esquema real cargado
 
-## 2. Organización de archivos
-
-| Archivo | Función |
-|---|---|
-| `catalog/schema.json` | Esquema de prueba en JSON (tres tablas). |
-| `src/catalog/DataType.h` | Enumeración `INT`, `FLOAT`, `VARCHAR`, `BOOLEAN`, `UNKNOWN`. |
-| `src/catalog/ColumnMetadata.h` | Nombre, tipo, ordinal, PK y nulabilidad. |
-| `src/catalog/TableMetadata.h` | Nombre de tabla, almacenamiento lógico y sus columnas. |
-| `src/catalog/CatalogManager.h/.cpp` | Carga, validación y consultas del catálogo. |
-
-## 3. Entidades y atributos
-
-**Tabla:** `name` e identificador lógico `storage` (`logical://...`). No representa una tabla cargada en memoria ni un archivo de registros abierto.
-
-**Columna:** `name`, `type`, `ordinal` (comenzando en 1), `primary_key`, `nullable`. La tabla propietaria se determina por la entrada `TableMetadata` que contiene la columna.
-
-**Tipos:** `INT`, `FLOAT`, `VARCHAR` y `BOOLEAN`. `UNKNOWN` representa un tipo no resuelto en el AST; no es un tipo válido de columna definido en el esquema.
-
-## 4. Esquema de prueba
-
-La propuesta del laboratorio utiliza:
-
-| Tabla | Almacenamiento lógico | Columnas, en orden ordinal |
+| Tabla | Identificador `storage` | Columnas según ordinal |
 |---|---|---|
-| `estudiantes` | `logical://estudiantes` | `id INT`, `nombre VARCHAR`, `edad INT`, `promedio FLOAT`, `activo BOOLEAN` |
-| `cursos` | `logical://cursos` | `id INT`, `nombre VARCHAR`, `creditos INT` |
-| `matriculas` | `logical://matriculas` | `id INT`, `estudiante_id INT`, `curso_id INT`, `nota FLOAT`, `aprobada BOOLEAN` |
+| estudiantes | `logical://estudiantes` | id INT (PK), nombre VARCHAR, edad INT, promedio FLOAT, activo BOOLEAN |
+| cursos | `logical://cursos` | id INT (PK), nombre VARCHAR, creditos INT |
+| matriculas | `logical://matriculas` | id INT (PK), estudiante_id INT, curso_id INT, nota FLOAT, aprobada BOOLEAN |
 
-`PRIMARY KEY` y `nullable` son restricciones de esquema. La clave primaria `INT` se usa para decidir qué columna se indexa con el B+ Tree (ver `13-almacenamiento-e-indices.md`); ninguna de las dos se comprueba sobre las filas al leerlas, y no se implementan relaciones de clave foránea.
+Cada columna conserva nombre, `DataType`, ordinal desde 1, `primaryKey` y `nullable`. Las relaciones `estudiante_id`/`curso_id` son **nombres de columnas**, no hay validación de claves foráneas.
 
-## 5. Estructuras internas
+## `CatalogManager` y estructuras
 
-`CatalogManager` utiliza `std::unordered_map<std::string, TableMetadata>` para ubicar tablas. `TableMetadata` utiliza un `unordered_map` para ubicar columnas y un vector `orderedColumns` con los nombres normalizados en orden ordinal.
+`std::unordered_map<std::string,TableMetadata> tables`: búsqueda por nombre normalizado a minúsculas, O(1) promedio. Dentro de `TableMetadata` hay otro `unordered_map` de columnas y un vector `orderedColumns` para respetar los ordinales, imprescindible para `SELECT *`. Las búsquedas inexistentes devuelven `nullptr`; no lanzan errores por sí mismas.
 
-La búsqueda por nombre utiliza **O(1) promedio** en un mapa hash; **no garantiza O(1) en el peor caso**. Los nombres se normalizan para realizar búsquedas sin distinguir mayúsculas y minúsculas (política elegida para este subconjunto SQL).
+`loadFromFile` analiza JSON con `nlohmann/json`, valida formato, tipos, duplicados, PK no nullable y ordinales consecutivos. Prepara un catálogo temporal y lo intercambia por el antiguo solo si toda la lectura es válida, de forma que un JSON defectuoso no deja un estado a medio cargar.
 
-No debe utilizarse el orden de iteración del `unordered_map` para resolver `SELECT *`: el orden correcto es el de los ordinales del catálogo.
+## Del nombre lógico al archivo de datos
 
-## 6. API principal
+El campo `storage` **no es un puntero de memoria ni una ruta fija de disco**. El código de `src/storage/TupleSerializer.h` contiene:
 
 ```cpp
-bool loadFromFile(const std::string& path);
-const TableMetadata* getTable(const std::string& name) const;
-const ColumnMetadata* getColumn(
-    const std::string& table,
-    const std::string& column
-) const;
-bool tableExists(const std::string& name) const;
-bool columnExists(const std::string& table,
-                  const std::string& column) const;
-std::vector<const ColumnMetadata*> getColumnsInOrdinalOrder(
-    const std::string& table
-) const;
+// Fuente: tbl::resolvePath
+// "logical://estudiantes" + dataDir "data"
+// -> "data/estudiantes.tbl"
 ```
 
-Si una entidad no existe se devuelve `nullptr` (o `false`); esto permite generar un error semántico en lugar de provocar un fallo de memoria.
+`TableScanner` llama a `tbl::resolvePath(*catalog.getTable(tableName), dataDir)` y abre ese archivo con `HeapFileReader`. También obtiene `getColumnsInOrdinalOrder`, construye `TupleSerializer` y comprueba que el tamaño de registro del archivo coincida con el esperado para el esquema.
 
-**Vida útil de punteros:** los punteros a `TableMetadata`/`ColumnMetadata` son referencias a datos internos; no deben conservarse después de recargar o destruir el catálogo. Para un servidor concurrente, un catálogo cargado y tratado como inmutable por cada versión evita que una recarga invalide referencias utilizadas por consultas activas.
+En otras palabras: **el catálogo no almacena las filas**; sí describe su forma y la ubicación lógica que el módulo de almacenamiento traduce a una ubicación real. Si el esquema indica una tabla existente pero falta `data/estudiantes.tbl`, la semántica puede aprobar la consulta, pero la ejecución falla al abrir el archivo y el servicio devuelve un error de ejecución.
 
-## 7. Validaciones al cargar JSON
+## ¿Cómo se relacionan tipos SQL y bytes físicos?
 
-El cargador debe rechazar, entre otros casos:
+| `DataType` | Tipo C++ en la tupla | Tamaño serializado |
+|---|---|---:|
+| INT | `int32_t` | 4 bytes |
+| FLOAT | `double` | 8 bytes |
+| VARCHAR | `std::string` | 32 bytes reservados; 31 útiles |
+| BOOLEAN | `bool` | 1 byte |
 
-- Archivo inexistente o JSON mal formado.
-- Ausencia del arreglo `tables`.
-- Tablas sin nombre, `storage` o columnas.
-- Tablas o columnas duplicadas después de normalizar el nombre.
-- Tipos de columna desconocidos.
-- Ordinales duplicados, cero o no consecutivos.
-- Una columna marcada como PK y `nullable = true`.
+El esquema define **tipos**, mientras que el serializador define la representación en disco. El proyecto no implementa semántica SQL de `NULL` aunque el JSON tenga `nullable`.
 
-La carga utiliza una estructura temporal y la publica solo si se completó con éxito; ante un error conserva el catálogo previo. El mensaje se consulta mediante `getLastError()`.
+## Catálogo vs. tabla de palabras reservadas
 
-## 8. Uso desde el analizador semántico
+- `Keywords.h`: identifica lexemas como SELECT, FROM, TRUE mediante un mapa de palabras; es parte del lexer.
+- `CatalogManager`: identifica tablas, columnas y tipos del esquema; es parte de la semántica y se comparte con el almacenamiento.
+- `ColumnIndex` del ejecutor: mapa de nombre de columna a **posición dentro de una tupla concreta** para evaluar WHERE/proyección; no es el catálogo global.
 
-1. Resolver la tabla de `FROM`.
-2. Buscar las columnas proyectadas y las usadas en `WHERE` **en esa tabla**.
-3. Expandir `SELECT *` siguiendo `orderedColumns`.
-4. Obtener los `DataType` necesarios para validar operadores.
+## Concurrencia
 
-## 9. Pruebas
-
-`catalog_tests.cpp` comprueba la carga de las tres tablas, búsquedas exitosas/fallidas, normalización de nombres, tipos y orden ordinal. Se recomienda agregar también pruebas de JSON inválido y recarga fallida, sin sobrescribir el catálogo válido anterior.
-
-## 10. Límite de la etapa
-
-El catálogo describe el esquema: **no lee archivos de datos**, no construye índices, no mantiene buffer pool y no valida integridad de filas. Esos componentes corresponderán al subsistema de almacenamiento y ejecución.
+El servidor carga el catálogo una sola vez y lo consulta sin modificarlo. Los punteros a sus metadatos permanecen válidos mientras el catálogo no se recargue o destruya. La recarga concurrente de esquema no forma parte del funcionamiento actual.

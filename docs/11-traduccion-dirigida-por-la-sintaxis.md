@@ -1,119 +1,73 @@
-# 11. Traducción Dirigida por la Sintaxis (SDT)
+# 11. Traducción dirigida por la sintaxis (SDT) de las 28 producciones
 
-## 1. Objetivo y método elegido
+## Distinción esencial
 
-Una **traducción dirigida por la sintaxis** asocia reglas para construir información a las producciones de una gramática. Este proyecto conserva el **reconocimiento predictivo LL(1) no recursivo** y construye una **derivación temporal**: los nodos de esa derivación recuerdan la producción aplicada y los tokens reconocidos. Después de la aceptación, `ASTTranslator` evalúa los atributos y produce el AST.
+El parser **reconoce** mediante LL(1) no recursivo y construye un árbol de derivación temporal; `ASTTranslator` **sintetiza** el AST desde los IDs de producción registrados. La traducción es diferida respecto de la acción `MATCH`: no existe un segundo parser en el recorrido del servidor. `SemanticAnalyzer` es una etapa distinta que revisa el AST frente al catálogo y lo decora con tipos.
 
-Se trata de una **evaluación diferida** de acciones semánticas, no de una segunda pasada de parsing. La validación semántica de tablas y tipos ocurre **después** en `SemanticAnalyzer`.
+## Atributos conceptuales
 
-## 2. Atributos
-
-### Sintetizados
-
-| Símbolo | Atributo sintetizado | Contenido |
+| Producción / grupo | Atributo sintetizado | Atributo heredado conceptual |
 |---|---|---|
-| `QUERY` | `ast` | `SelectStmtNode`. |
-| `SELECT_CLAUSE` | `projection` | Lista de ítems proyectados. |
-| `PROJECTION`, `COLUMN_LIST`, `COLUMN_TAIL` | `items` | Vector de `ColumnNode` o `WildcardNode`. |
-| `FROM_CLAUSE` | `table` | Nombre y `Position` de la tabla. |
-| `WHERE_OPT` | `expr?` | Expresión opcional o ausencia. |
-| `EXPRESSION`, `AND_EXPRESSION`, `CONDITION` | `expr` | Subárbol `ExpressionNode`. |
-| `RELATIONAL_OPERATOR` | `op` | `TokenType` del operador. |
-| `VALUE` | `expr` | `IdentifierNode` o `LiteralNode`. |
+| QUERY | AST de SELECT | — |
+| PROJECTION, COLUMN_LIST, COLUMN_TAIL | Lista de `ColumnNode` o `WildcardNode` | Lista acumulada |
+| FROM_CLAUSE | Nombre y posición de tabla | — |
+| WHERE_OPT | Subárbol de expresión o `nullptr` | — |
+| EXPRESSION, OR_TAIL | Árbol OR | Subárbol izquierdo acumulado |
+| AND_EXPRESSION, AND_TAIL | Árbol AND | Subárbol izquierdo acumulado |
+| CONDITION | Comparación `BinaryExprNode` | — |
+| RELATIONAL_OPERATOR | `TokenType` | — |
+| VALUE | `IdentifierNode` / `LiteralNode` | — |
 
-### Heredados (modelo conceptual)
+Los atributos heredados en colas se implementan como variables locales de acumulación en los bucles de `ASTTranslator`, no como campos especiales de `ParseTreeNode`.
 
-En las colas recursivas por la derecha, el AST se construye con un acumulador **heredado** de la expresión/lista previa. En la implementación actual, `ASTTranslator` materializa ese acumulador mediante variables locales y bucles; no es necesario añadir campos especiales a `ParseTreeNode`.
+## Acciones asociadas a producciones reales
 
-- `COLUMN_TAIL.items_in`: lista de columnas formada hasta ese punto.
-- `AND_TAIL.left_in`: subárbol de condiciones acumuladas.
-- `OR_TAIL.left_in`: subárbol de grupos AND acumulados.
-
-La cola sintetiza la lista o expresión final. Se trata del **esquema de atributos equivalente** al recorrido realizado por el traductor.
-
-## 3. Producciones y acciones de traducción
-
-Los números corresponden exactamente a `Grammar.cpp`, **incluyendo P28 para `BOOLEAN_LITERAL`**.
-
-| P | Producción | Traducción o acción conceptual |
+| P | RHS resumido | Traducción |
 |---:|---|---|
-| 1 | `QUERY -> SELECT_CLAUSE FROM_CLAUSE WHERE_OPT SEMICOLON` | Crear `SelectStmtNode` con proyección, tabla, posición y WHERE. |
-| 2 | `SELECT_CLAUSE -> KEYWORD_SELECT PROJECTION` | Sintetizar `projection = PROJECTION.items`. |
-| 3 | `PROJECTION -> STAR` | Sintetizar `[WildcardNode(STAR.pos)]`. |
-| 4 | `PROJECTION -> COLUMN_LIST` | Devolver `COLUMN_LIST.items`. |
-| 5 | `COLUMN_LIST -> IDENTIFIER COLUMN_TAIL` | Iniciar lista con `ColumnNode(IDENTIFIER)` y procesar cola. |
-| 6 | `COLUMN_TAIL -> COMMA IDENTIFIER COLUMN_TAIL` | Añadir nueva columna al acumulador. |
-| 7 | `COLUMN_TAIL -> ε` | Finalizar y devolver acumulador. |
-| 8 | `FROM_CLAUSE -> KEYWORD_FROM IDENTIFIER` | Sintetizar nombre/posición de la tabla. |
-| 9 | `WHERE_OPT -> KEYWORD_WHERE EXPRESSION` | Sintetizar `EXPRESSION.expr`. |
-| 10 | `WHERE_OPT -> ε` | Sintetizar ausencia de condición (`nullptr`). |
-| 11 | `EXPRESSION -> AND_EXPRESSION OR_TAIL` | Iniciar expresión con el primer grupo AND. |
-| 12 | `OR_TAIL -> KEYWORD_OR AND_EXPRESSION OR_TAIL` | Combinar acumulador y siguiente grupo AND con `BinaryExprNode(OR)`. |
-| 13 | `OR_TAIL -> ε` | Devolver expresión acumulada. |
-| 14 | `AND_EXPRESSION -> CONDITION AND_TAIL` | Iniciar acumulador con primera condición. |
-| 15 | `AND_TAIL -> KEYWORD_AND CONDITION AND_TAIL` | Combinar acumulador y condición con `BinaryExprNode(AND)`. |
-| 16 | `AND_TAIL -> ε` | Devolver expresión acumulada. |
-| 17 | `CONDITION -> IDENTIFIER RELATIONAL_OPERATOR VALUE` | Crear `BinaryExprNode(op, IdentifierNode, VALUE.expr)`. |
-| 18 | `RELATIONAL_OPERATOR -> OP_EQUAL` | Sintetizar `OP_EQUAL`. |
-| 19 | `RELATIONAL_OPERATOR -> OP_NOT_EQUAL` | Sintetizar `OP_NOT_EQUAL`. |
-| 20 | `RELATIONAL_OPERATOR -> OP_LESS` | Sintetizar `OP_LESS`. |
-| 21 | `RELATIONAL_OPERATOR -> OP_GREATER` | Sintetizar `OP_GREATER`. |
-| 22 | `RELATIONAL_OPERATOR -> OP_LESS_EQUAL` | Sintetizar `OP_LESS_EQUAL`. |
-| 23 | `RELATIONAL_OPERATOR -> OP_GREATER_EQUAL` | Sintetizar `OP_GREATER_EQUAL`. |
-| 24 | `VALUE -> IDENTIFIER` | Crear `IdentifierNode` con tipo `UNKNOWN`. |
-| 25 | `VALUE -> INTEGER_LITERAL` | Crear `LiteralNode` con tipo inicial `INT`. |
-| 26 | `VALUE -> DECIMAL_LITERAL` | Crear `LiteralNode` con tipo inicial `FLOAT`. |
-| 27 | `VALUE -> STRING_LITERAL` | Crear `LiteralNode` con tipo inicial `VARCHAR`. |
-| 28 | `VALUE -> BOOLEAN_LITERAL` | Crear `LiteralNode` con tipo inicial `BOOLEAN` (`TRUE`/`FALSE`). |
+| 1 | QUERY: SELECT_CLAUSE FROM_CLAUSE WHERE_OPT `;` | `SelectStmtNode` (tabla/proyección/WHERE) |
+| 2 | SELECT_CLAUSE: SELECT PROJECTION | Seleccionar proyección |
+| 3 | PROJECTION: STAR | `WildcardNode` |
+| 4 | PROJECTION: COLUMN_LIST | Heredar lista |
+| 5 | COLUMN_LIST: IDENTIFIER COLUMN_TAIL | Crear primera `ColumnNode` |
+| 6 | COLUMN_TAIL: COMMA IDENTIFIER COLUMN_TAIL | Agregar siguiente columna |
+| 7 | COLUMN_TAIL: ε | Finalizar lista |
+| 8 | FROM_CLAUSE: FROM IDENTIFIER | Nombre y posición de tabla |
+| 9 | WHERE_OPT: WHERE EXPRESSION | Adjuntar condición |
+| 10 | WHERE_OPT: ε | `whereCondition=nullptr` |
+| 11 | EXPRESSION: AND_EXPRESSION OR_TAIL | Iniciar acumulador OR |
+| 12 | OR_TAIL: OR AND_EXPRESSION OR_TAIL | Envolver acumulador en OR |
+| 13 | OR_TAIL: ε | Terminar OR |
+| 14 | AND_EXPRESSION: CONDITION AND_TAIL | Iniciar acumulador AND |
+| 15 | AND_TAIL: AND CONDITION AND_TAIL | Envolver acumulador en AND |
+| 16 | AND_TAIL: ε | Terminar AND |
+| 17 | CONDITION: IDENTIFIER OP VALUE | `BinaryExprNode` (comparación) |
+| 18–23 | RELATIONAL_OPERATOR: =, <>, <, >, <=, >= | Obtener operador `TokenType` |
+| 24 | VALUE: IDENTIFIER | `IdentifierNode`, tipo UNKNOWN |
+| 25 | VALUE: INTEGER_LITERAL | `LiteralNode`, INT |
+| 26 | VALUE: DECIMAL_LITERAL | `LiteralNode`, FLOAT |
+| 27 | VALUE: STRING_LITERAL | `LiteralNode`, VARCHAR |
+| 28 | VALUE: BOOLEAN_LITERAL | `LiteralNode`, BOOLEAN |
 
-`ε` es una producción vacía, **no** un token real. `TOKEN_EOF` cierra la entrada y actúa como marcador de fondo de pila; no aparece en el cuerpo de P1.
+## Traducción de AND/OR
 
-## 4. Ejemplos de atributos heredados/sintetizados
-
-Para la secuencia de AND:
+Ejemplo conceptual:
 
 ```text
 AND_EXPRESSION -> CONDITION AND_TAIL
-AND_TAIL -> KEYWORD_AND CONDITION AND_TAIL | ε
-
-AND_TAIL.left_in = CONDITION.expr
-
-Al leer AND + CONDITION2:
-    nuevo = BinaryExprNode(AND, left_in, CONDITION2.expr)
-    AND_TAIL_siguiente.left_in = nuevo
-
-En ε:
-    AND_TAIL.expr_out = left_in
+acumulado = CONDITION.expr
+while AND_TAIL aplica P15:
+    acumulado = BinaryExprNode(AND, acumulado, condicion_siguiente)
+retornar acumulado cuando P16 (ε)
 ```
 
-Para OR se aplica exactamente el mismo patrón, pero cada elemento es un grupo `AND_EXPRESSION`. Por tanto `A OR B AND C` se convierte en `OR(A, AND(B,C))`, que conserva la precedencia `AND > OR`. La acumulación izquierda produce `(A AND B) AND C` para cadenas de AND consecutivos.
+Para OR se repite la estructura, pero cada operando es un grupo `AND_EXPRESSION`. Por tanto, `a=1 OR b=2 AND c=3` se convierte en `OR(EQ(a,1), AND(EQ(b,2), EQ(c,3)))`.
 
-## 5. Implementación sobre la pila predictiva
+## Qué hace la pila doble
 
-El parser mantiene dos pilas sincronizadas:
+`Parser.cpp` mantiene `std::vector<Symbol> stack` y `std::vector<ParseTreeNode*> nodeStack` alineados. En una expansión `M[A,a]`, registra el ID de producción y crea los hijos del nodo en orden gramatical, pero empuja los símbolos en **orden inverso** para que el primer símbolo sea el tope. En el `MATCH`, copia el token al nodo terminal. Al aceptar EOF, llama a `ASTTranslator::build`.
 
-- **Pila sintáctica:** símbolos terminales y no terminales pendientes.
-- **Pila de nodos:** punteros no propietarios a nodos de la derivación temporal; el árbol posee los nodos mediante `std::unique_ptr`.
+El árbol de derivación contiene `std::unique_ptr` a hijos y `std::optional<Token>` en terminales. Se destruye automáticamente después de generar el AST.
 
-Cuando una celda `M[A,a]` devuelve una producción, el parser:
+## Fuente
 
-1. Registra el ID de producción en el nodo actual.
-2. Crea los hijos del lado derecho en **orden gramatical**.
-3. Apila esos hijos en **orden inverso**, junto con los símbolos correspondientes.
-4. Al hacer `MATCH`, copia el token completo al nodo terminal.
-
-El parser **no intenta construir AST** si existe un `TOKEN_ERROR`, una celda vacía o un `MATCH` incorrecto. Tras el `MATCH` final de `TOKEN_EOF` y el consumo completo de la entrada, `ASTTranslator` evalúa la derivación y devuelve `ParseResult.ast`.
-
-## 6. Posiciones, tipos y comprobaciones posteriores
-
-Las posiciones provienen de los tokens reconocidos (`token.pos`). Los identificadores se crean con `DataType::UNKNOWN`; los literales se tipan a partir de su categoría léxica. El AST puede existir sintácticamente aunque una tabla o columna sea desconocida.
-
-**La traducción sintáctica no equivale a la validación semántica.** `SemanticAnalyzer` utiliza `CatalogManager` para resolver identificadores, comprobar operaciones y decorar expresiones como `BOOLEAN`; cuando procede, inserta `CastExprNode(INT -> FLOAT)` y expande `SELECT *`.
-
-## 7. Criterios de validación
-
-- Las pruebas del lexer, FIRST/FOLLOW y tabla LL(1) siguen pasando tras añadir P28.
-- Una consulta sintácticamente válida produce `ParseResult.accepted == true` y `ast != nullptr`.
-- Un error léxico o sintáctico devuelve `accepted == false` y `ast == nullptr`.
-- El árbol preserva la tabla, columnas, operadores, precedencia y posiciones.
-- No hay segunda interpretación sintáctica independiente durante el flujo de producción.
+`src/parser/Grammar.cpp`, `src/parser/Parser.cpp`, `src/parser/ParseTree.h`, `src/ast/ASTTranslator.cpp`.

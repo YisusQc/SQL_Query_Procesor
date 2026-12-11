@@ -1,69 +1,56 @@
-# Analizador léxico
+# 02. Analizador léxico
 
-## 1. Objetivo
+## Propósito
 
-El analizador léxico transforma una consulta SQL escrita como
-cadena de caracteres en una secuencia ordenada de tokens.
+`src/lexer/Lexer.cpp` transforma el SQL original (`std::string`) en un `std::vector<Token>`; **no valida orden gramatical ni existencia de nombres**. Emite un token final `TOKEN_EOF`.
 
-Cada token representa una unidad léxica reconocida por el lenguaje.
+```cpp
+struct Position { int line; int column; };
+struct Token { TokenType type; std::string lexeme; Position pos; };
+```
 
-## 2. Estructura Token
+`line` y `column` empiezan en 1. `advance()` actualiza ambas; `skipWhitespace()` consume espacios y saltos de línea; `peek()` consulta sin consumir. `getNextToken()` reconoce la siguiente unidad y `tokenize()` repite hasta EOF.
 
-La estructura Token contiene:
+## Tabla de categorías léxicas
 
-- type: categoría léxica.
-- lexeme: texto original reconocido.
-- pos: posición del token en el código fuente.
-
-Position contiene:
-
-- line: número de línea.
-- column: número de columna.
-
-## 3. Categorías léxicas
-
-| Categoría | Ejemplos |
+| Categoría (`TokenType`) | Ejemplos de lexema |
 |---|---|
-| Palabras reservadas | SELECT, FROM, WHERE, AND, OR |
-| Identificadores | nombre, estudiantes, edad |
-| Enteros | 18, 100 |
-| Decimales | 10.50 |
-| Cadenas | 'Sistemas' |
-| Operadores | =, <>, <, >, <=, >= |
-| Separadores | , ; |
-| Comodín | * |
-| Error | Caracteres no reconocidos |
+| `KEYWORD_SELECT`, `KEYWORD_FROM`, `KEYWORD_WHERE`, `KEYWORD_AND`, `KEYWORD_OR` | SELECT, from, Where, AND, or |
+| `IDENTIFIER` | estudiantes, edad, nombre_estudiante |
+| `INTEGER_LITERAL` | 18, 100 |
+| `DECIMAL_LITERAL` | 14.5, 0.25 |
+| `STRING_LITERAL` | 'Ana' |
+| `BOOLEAN_LITERAL` | TRUE, false |
+| `OP_EQUAL`, `OP_NOT_EQUAL` | =, <> o != |
+| `OP_LESS`, `OP_GREATER`, `OP_LESS_EQUAL`, `OP_GREATER_EQUAL` | <, >, <=, >= |
+| `COMMA`, `SEMICOLON`, `STAR` | , ; * |
+| `TOKEN_EOF`, `TOKEN_ERROR` | fin de entrada; secuencia inválida |
 
-## 4. Tabla de palabras reservadas
+`Keywords.h` utiliza `std::unordered_map<std::string, TokenType>` y normaliza a mayúsculas con `std::transform` para identificar palabras reservadas de forma insensible a mayúsculas/minúsculas. `TRUE` y `FALSE` son literales booleanos, no identificadores. **Esta tabla de palabras reservadas no es el catálogo de metadatos** usado por la semántica.
 
-Keywords.h mantiene una estructura de búsqueda que relaciona
-las palabras reservadas con sus respectivos TokenType.
+## Máxima coincidencia y números
 
-Las palabras clave se reconocen sin distinguir entre mayúsculas
-y minúsculas.
+Ante `>=`, el lexer inspecciona el siguiente carácter y emite **un** `OP_GREATER_EQUAL`, no dos tokens. Análogamente agrupa `18` como entero en lugar de dos caracteres; los decimales requieren dígitos después del punto. Identificadores admiten letras y `_` inicial, seguidos de caracteres alfanuméricos o `_`.
 
-Ejemplos:
+## Ejemplo de ubicación
 
-- SELECT -> KEYWORD_SELECT
-- select -> KEYWORD_SELECT
-- FROM -> KEYWORD_FROM
-- where -> KEYWORD_WHERE
+SQL: `SELECT edad FROM estudiantes WHERE edad >= 18;`
 
-Los identificadores que no coinciden con palabras reservadas
-se clasifican como IDENTIFIER.
+| Lexema | Tipo | Posición |
+|---|---|---|
+| SELECT | KEYWORD_SELECT | 1:1 |
+| edad | IDENTIFIER | 1:8 |
+| >= | OP_GREATER_EQUAL | 1:41 |
+| 18 | INTEGER_LITERAL | 1:44 |
 
-## 5. Resultado del lexer
+La línea/columna representan la posición inicial, antes de consumir el token. Si el lexer encuentra `#`, crea `TOKEN_ERROR` con `lexeme="#"` y su posición. `Parser::checkLexicalErrors()` detecta ese token y **bloquea el análisis sintáctico**. `QueryService` devuelve entonces `ERROR\n` con el diagnóstico léxico.
 
-El método tokenize() produce un vector de Token.
+## Limitaciones implementadas
 
-La secuencia termina con TOKEN_EOF, que indica el fin de la entrada.
+- Una cadena se delimita con comillas simples; no se implementan escapes SQL para comillas incrustadas.
+- No reconoce comentarios SQL, literales negativos con signo, números con exponente, identificadores entrecomillados ni múltiples sentencias por petición.
+- La posición de columna se calcula por carácter/byte del `std::string` procesado, no mediante una capa Unicode dedicada.
 
-Este vector constituye la interfaz de salida del analizador léxico
-y la entrada del analizador sintáctico.
+### Archivo de referencia
 
-## 6. Manejo de errores
-
-Cuando se encuentra una secuencia no reconocida, el lexer genera
-TOKEN_ERROR, conservando el lexema y su posición para permitir
-el diagnóstico.
-
+`src/common/Token.h`, `src/lexer/Keywords.h`, `src/lexer/Lexer.h`, `src/lexer/Lexer.cpp`.
