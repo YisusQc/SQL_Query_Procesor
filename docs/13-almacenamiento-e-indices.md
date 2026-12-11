@@ -88,3 +88,4 @@ El Index Scan fue ≈ 2 100 veces más rápido por consulta. Construcción del �
 - Sin soporte de `NULL` (el catálogo marca `nullable` pero no se implementa lógica de tres valores).
 - Índice únicamente sobre PK `INT` y en memoria; el Index Scan se usa con `=`, `<`, `<=`, `>`, `>=` combinados con `AND`. Con `OR` o `<>` se usa Seq Scan para no perder filas.
 - La gramática del parser solo admite `columna OP literal` (no `5 < id`).
+

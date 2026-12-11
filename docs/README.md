@@ -1,6 +1,6 @@
 # Índice de documentación del motor SQL
 
-Este directorio contiene fundamentos del **analizador de consultas** y notas de integración con los módulos de ejecución, almacenamiento y redes. La secuencia recomendada de lectura para exponer el analizador es 01–12 y 14; 13 corresponde prioritariamente al subsistema de almacenamiento/índices.
+Este directorio contiene fundamentos del **analizador de consultas** y notas de integración con los módulos de ejecución, almacenamiento y redes. El documento 13 corresponde prioritariamente al subsistema de almacenamiento/índices.
 
 | Archivo | Tema |
 |---|---|
@@ -19,10 +19,3 @@ Este directorio contiene fundamentos del **analizador de consultas** y notas de 
 | [13-almacenamiento-e-indices](13-almacenamiento-e-indices.md) | Sistema físico (se conserva el original) |
 | [14-integracion-analizador-ejecutor-red](14-integracion-analizador-ejecutor-red.md) | `QueryService`, ejecutor, `OK/ERROR`, red |
 
-## Guiones para exponer
-
-La distribución descargable incluye, en `exposicion/`, un guion del **flujo global**, otro **técnico** y respuestas de sustentación. Se entregan fuera de `docs/` para separar el material oral de la documentación técnica versionable.
-
-## Base de revisión
-
-[Repositorio en GitHub](https://github.com/YisusQc/SQL_Query_Procesor) — commit `34a6bc60337232eebe24729a52ec080e46026e80` (rama `main`). Las notas describen el código de esa revisión: no introducen cambios al ejecutor, índices ni sockets.

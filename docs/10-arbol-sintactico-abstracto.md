@@ -65,3 +65,4 @@ Durante el parsing el proyecto genera `WildcardNode`. Solo después de validar l
 ## Limitaciones
 
 No hay nodo de join, subconsulta, agregado o agrupación; sin soporte de `NULL` ni semántica de tres valores. El AST tipado habilita la **ejecución inmediata**, no constituye por sí solo un plan físico optimizado.
+

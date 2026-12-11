@@ -1,4 +1,4 @@
-# 14. Integración real: analizador ↔ ejecutor ↔ almacenamiento ↔ red
+# 14. Integración: analizador ↔ ejecutor ↔ almacenamiento ↔ red
 
 > Complemento de [08. Contratos](08-contrato-entre-fases.md). No reemplaza [13. Almacenamiento e índices](13-almacenamiento-e-indices.md), que corresponde a otro módulo.
 
@@ -66,10 +66,6 @@ No se envían `Token`, `ParseResult`, `SemanticResult`, ni nodos AST por red: so
 Las estructuras de gramática/tabla/catálogo permanecen en lectura compartida. Cada `run` crea tokens y AST propios; cada `QueryExecutor` construye su `TableScanner` con archivo, buffer y contador propios. `IndexManager` serializa construcción de índices con `shared_mutex` y permite lecturas paralelas. Si falla una consulta, se devuelve un mensaje `ERROR`, y la sesión puede continuar.
 
 **Límites:** solo operaciones SELECT, sin transacciones, modificaciones concurrentes, planificador de costes ni buffer pool global de varias páginas. El lector de HeapFile tiene un buffer local de **una** página; no equivale a un Buffer Manager completo.
-
-## Nota al equipo
-
-`src/app/main.cpp` es una CLI antigua que **solo valida e imprime AST**; no llama a `QueryService` ni devuelve datos. Además, en la revisión del commit indicada en `01-arquitectura.md`, termina con `return 1;` incluso cuando hay éxito: convendría `return 0;` para que su estado de salida sea correcto. Esto no afecta a `db_server` ni a `QueryService`.
 
 ## Referencias del código
 

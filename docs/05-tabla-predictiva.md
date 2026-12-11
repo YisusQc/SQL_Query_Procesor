@@ -37,3 +37,4 @@ Si el tope es terminal y no coincide con el lookahead, el esperado es ese **úni
 ## API
 
 `getProduction(nt, lookahead)`, `hasEntry(...)`, `getExpectedTokens(nt)`, `isValid()`, `printTable()` y `getTerminals()`. No confundir una tabla LL(1) con el catálogo de tablas/columnas ni con los datos SQL.
+

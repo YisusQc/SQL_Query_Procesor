@@ -63,3 +63,4 @@ ctest --test-dir build --output-on-failure
 ```
 
 `./build/sql_processor query.sql` es una **CLI de análisis**: valida e imprime AST, no lee tuplas. Para una respuesta con filas hay que usar servidor/cliente (o `QueryService`).
+

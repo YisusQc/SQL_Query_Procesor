@@ -54,3 +54,4 @@ El esquema define **tipos**, mientras que el serializador define la representaci
 ## Concurrencia
 
 El servidor carga el catálogo una sola vez y lo consulta sin modificarlo. Los punteros a sus metadatos permanecen válidos mientras el catálogo no se recargue o destruya. La recarga concurrente de esquema no forma parte del funcionamiento actual.
+

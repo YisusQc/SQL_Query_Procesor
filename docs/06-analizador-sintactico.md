@@ -46,3 +46,4 @@ Con gramática fija y un único token de anticipación, el reconocimiento LL(1) 
 ## AST y SDT
 
 El parser es **no recursivo**; `ASTTranslator` recorre *después* el árbol de derivación. No utiliza el antiguo `ASTBuilder` en la ruta de producción; ver [11. SDT](11-traduccion-dirigida-por-la-sintaxis.md).
+

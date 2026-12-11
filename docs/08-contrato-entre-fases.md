@@ -45,3 +45,4 @@ Dentro del proceso se transmiten **estructuras C++**, no texto formateado. El te
 **No es JSON** y no tiene `request_id`: la primera línea es `OK` o `ERROR`, seguida del cuerpo. La capa TCP lo encapsula con un prefijo de **4 bytes big-endian** para delimitar la trama. El cliente puede enviar más de una consulta en la misma conexión; cada una recibe una respuesta en orden.
 
 Ver [14. Integración](14-integracion-analizador-ejecutor-red.md) para el recorrido real y el tratamiento del catálogo lógico/físico.
+

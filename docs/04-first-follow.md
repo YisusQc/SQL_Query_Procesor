@@ -63,3 +63,4 @@ Para alternativas de A se comprueba que sus conjuntos **SELECT** no se solapen. 
 - `AND_TAIL -> KEYWORD_AND ...`: `{KEYWORD_AND}`; `AND_TAIL -> ε`: `{KEYWORD_OR,SEMICOLON}`.
 
 `findLL1Conflicts()` devuelve el no terminal, lookahead y los ID de las dos producciones si existen conflictos. En el proyecto esta verificación se ejecuta cuando se crea `QueryService`, **una sola vez al iniciar el servicio**, no en cada consulta SQL.
+

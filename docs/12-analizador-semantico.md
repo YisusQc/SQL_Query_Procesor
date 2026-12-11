@@ -57,3 +57,4 @@ La semántica **sí usa `catalog/schema.json`**, pero **no lee registros**. El m
 ## Frontera con el servidor
 
 `QueryService::run(sql)` ejecuta `parser.parse(false,false)`, luego `analyzer.analyze(*parsed.ast)` únicamente cuando `accepted && ast`. Este aislamiento evita que una consulta inválida llegue al escáner de filas. La respuesta al cliente es textual; el AST permanece en el servidor.
+

@@ -55,3 +55,4 @@ La gramática se declara en `src/parser/Grammar.cpp` como `std::vector<Productio
 ## Construcciones no soportadas
 
 Sin `JOIN`, varias tablas en FROM, `ORDER BY`, `GROUP BY`, `INSERT`, `UPDATE`, `DELETE`, alias, paréntesis, `NULL`, expresiones aritméticas ni subconsultas. El `SELECT *` no se combina con una lista explícita porque la propia gramática lo excluye.
+

@@ -1,7 +1,5 @@
 # 01. Arquitectura del proyecto y del módulo de consultas
 
-> Revisado frente al código de `main` del repositorio, commit `34a6bc60337232eebe24729a52ec080e46026e80` (10-12-2026).
-
 ## Objetivo
 
 El proyecto es un motor educativo de consultas `SELECT` en C++17. El **módulo de análisis de consultas** convierte SQL textual en un AST validado y tipado; el módulo de ejecución lee registros desde archivos y devuelve filas. Los clientes de red no ejecutan el parser: llaman a un servicio que orquesta las etapas.
@@ -10,16 +8,16 @@ El proyecto es un motor educativo de consultas `SELECT` en C++17. El **módulo d
 
 ```mermaid
 flowchart TD
-    C[db_client: SQL] --> P[Protocol: trama TCP de 4 bytes + payload]
-    P --> S[TCPServer: sesión por cliente]
-    S --> Q[QueryService.run: string SQL]
-    Q --> L[Lexer: vector<Token>]
-    L --> R[Parser predictivo LL(1): ParseResult + AST]
-    R --> A[SemanticAnalyzer + CatalogManager: AST tipado]
-    A --> E[QueryExecutor: QueryResult]
-    E --> SC[TableScanner / ExpressionEvaluator]
-    SC --> D[HeapFile / TupleSerializer; B+ Tree opcional]
-    Q --> F[Respuesta textual OK o ERROR]
+    C["db_client: SQL"] --> P["Protocol: trama TCP de 4 bytes + payload"]
+    P --> S["TCPServer: sesión por cliente"]
+    S --> Q["QueryService.run: string SQL"]
+    Q --> L["Lexer: vector&lt;Token&gt;"]
+    L --> R["Parser predictivo LL(1): ParseResult + AST"]
+    R --> A["SemanticAnalyzer + CatalogManager: AST tipado"]
+    A --> E["QueryExecutor: QueryResult"]
+    E --> SC["TableScanner / ExpressionEvaluator"]
+    SC --> D["HeapFile / TupleSerializer; B+ Tree opcional"]
+    Q --> F["Respuesta textual OK o ERROR"]
     F --> S
     S --> P
     P --> C
@@ -50,9 +48,3 @@ El lenguaje soporta `SELECT`, una tabla en `FROM`, proyección `*` o columnas se
 
 **Importante:** no existe una fase de optimización basada en costes; el ejecutor elige por una heurística simple entre `Index Scan` y `Seq Scan`.
 
-## Lecturas complementarias
-
-- [02. Lexer](02-analizador-lexico.md) a [12. Semántica](12-analizador-semantico.md): fundamentos y estructuras internas.
-- [08. Contratos entre fases](08-contrato-entre-fases.md).
-- [14. Integración real con ejecutor y red](14-integracion-analizador-ejecutor-red.md).
-- [13. Almacenamiento e índices](13-almacenamiento-e-indices.md): módulo desarrollado por otros integrantes.
