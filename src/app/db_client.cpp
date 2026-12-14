@@ -7,6 +7,9 @@
 
 #include "../network/Protocol.h"
 
+#define GREEN_COLOR "\033[32m"
+#define RESET_COLOR "\033[0m"
+
 int main(int argc, char* argv[]) {
   std::string ip = argc > 1 ? argv[1] : "127.0.0.1";
   int port = argc > 2 ? std::stoi(argv[2]) : 5432;
@@ -26,7 +29,7 @@ int main(int argc, char* argv[]) {
 
   std::string buffer, line;
   while (true) {
-    std::cout << (buffer.empty() ? "sql> " : "  -> ") << std::flush;
+    std::cout << GREEN_COLOR << (buffer.empty() ? "sql> " : "  -> ") << RESET_COLOR << std::flush;
     if (!std::getline(std::cin, line)) break;
     buffer += line + "\n";
     if (buffer.find(';') == std::string::npos) continue;
