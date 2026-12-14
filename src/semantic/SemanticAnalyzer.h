@@ -4,6 +4,7 @@
 #include "../ast/ASTNode.h"
 #include "../catalog/CatalogManager.h"
 #include "SemanticError.h"
+#include "../storage/TupleSerializer.h"
 
 #include <memory>
 #include <string>
@@ -41,7 +42,9 @@ public:
 
   // Decora el AST recibido. El consumidor solamente debe utilizarlo
   // como AST semantico cuando result.valid sea true.
+  SemanticResult analyze(const DDLStmtNode& statement) const;
   SemanticResult analyze(SelectStmtNode& statement) const;
+  SemanticResult analyze(const InsertStmtNode& statement, tbl::Tuple& tuple) const;
 };
 
 #endif

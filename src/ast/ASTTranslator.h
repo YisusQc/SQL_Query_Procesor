@@ -31,6 +31,8 @@ private:
   );
 
 public:
+std::unique_ptr<DDLStmtNode> buildDDL(const ParseTreeNode& root) const;
+std::unique_ptr<InsertStmtNode> buildInsert(const ParseTreeNode& root) const;
 std::unique_ptr<SelectStmtNode> build(
   const ParseTreeNode& root
 ) const;

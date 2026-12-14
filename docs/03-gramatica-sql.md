@@ -2,7 +2,7 @@
 
 ## Alcance y notación
 
-La gramática se declara en `src/parser/Grammar.cpp` como `std::vector<Production>`, con `Production {int id; NonTerminal lhs; std::vector<Symbol> rhs;}`. `Symbol` distingue terminal (`TokenType`) y no terminal (`NonTerminal`). Hay **14 no terminales y 28 producciones**; un `rhs` vacío representa ε.
+La gramática se declara en `src/parser/Grammar.cpp` como `std::vector<Production>`, con `Production {int id; NonTerminal lhs; std::vector<Symbol> rhs;}`. `Symbol` distingue terminal (`TokenType`) y no terminal (`NonTerminal`). Hay **22 no terminales y 47 producciones**; un `rhs` vacío representa ε.
 
 ## BNF idéntica al código
 
@@ -35,6 +35,25 @@ La gramática se declara en `src/parser/Grammar.cpp` como `std::vector<Productio
 (26) VALUE -> DECIMAL_LITERAL
 (27) VALUE -> STRING_LITERAL
 (28) VALUE -> BOOLEAN_LITERAL
+(29) QUERY -> INSERT INTO IDENTIFIER INSERT_COLUMNS VALUES LPAREN INSERT_VALUES RPAREN SEMICOLON
+(30) INSERT_COLUMNS -> LPAREN COLUMN_LIST RPAREN
+(31) INSERT_COLUMNS -> ε
+(32) INSERT_VALUES -> INSERT_LITERAL INSERT_VALUE_TAIL
+(33) INSERT_VALUE_TAIL -> COMMA INSERT_LITERAL INSERT_VALUE_TAIL
+(34) INSERT_VALUE_TAIL -> ε
+(35) INSERT_LITERAL -> INTEGER_LITERAL
+(36) INSERT_LITERAL -> DECIMAL_LITERAL
+(37) INSERT_LITERAL -> STRING_LITERAL
+(38) INSERT_LITERAL -> BOOLEAN_LITERAL
+(39) QUERY -> CREATE CREATE_BODY SEMICOLON
+(40) QUERY -> USE IDENTIFIER SEMICOLON
+(41) CREATE_BODY -> DATABASE IDENTIFIER
+(42) CREATE_BODY -> TABLE IDENTIFIER LPAREN COLUMN_DEF COLUMN_DEF_TAIL RPAREN
+(43) COLUMN_DEF -> IDENTIFIER IDENTIFIER PRIMARY_OPT
+(44) COLUMN_DEF_TAIL -> COMMA COLUMN_DEF COLUMN_DEF_TAIL
+(45) COLUMN_DEF_TAIL -> ε
+(46) PRIMARY_OPT -> PRIMARY KEY
+(47) PRIMARY_OPT -> ε
 ```
 
 `TOKEN_EOF` **no** aparece en P1: el parser lo pone en el fondo de la pila y el lexer al final del vector.
@@ -54,5 +73,5 @@ La gramática se declara en `src/parser/Grammar.cpp` como `std::vector<Productio
 
 ## Construcciones no soportadas
 
-Sin `JOIN`, varias tablas en FROM, `ORDER BY`, `GROUP BY`, `INSERT`, `UPDATE`, `DELETE`, alias, paréntesis, `NULL`, expresiones aritméticas ni subconsultas. El `SELECT *` no se combina con una lista explícita porque la propia gramática lo excluye.
+Sin `JOIN`, varias tablas en FROM, `ORDER BY`, `GROUP BY`, `UPDATE`, `DELETE`, alias, paréntesis en expresiones, `NULL`, expresiones aritméticas ni subconsultas. El `SELECT *` no se combina con una lista explícita porque la propia gramática lo excluye.
 

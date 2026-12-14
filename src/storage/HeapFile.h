@@ -97,6 +97,65 @@ public:
   uint64_t numRecords() const { return total; }
 };
 
+// Append requiere exclusión externa durante toda la operación. Si una escritura
+// falla, el archivo debe considerarse inconsistente hasta una revisión externa:
+// no hay WAL ni garantía de atomicidad frente a fallos o cortes de energía.
+class HeapFileAppender {
+public:
+  static RowID append(const std::string& path, uint32_t recordSize, const char* record) {
+    if (!record || recordSize == 0 || recordSize > PAGE_SIZE - PAGE_HEADER)
+      throw std::invalid_argument("Registro invalido");
+    std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
+    if (!file) throw std::runtime_error("No se pudo abrir: " + path);
+    std::vector<char> header(PAGE_SIZE), page(PAGE_SIZE, 0);
+    if (!file.read(header.data(), PAGE_SIZE))
+      throw std::runtime_error("Cabecera truncada: " + path);
+    HeapHeader h;
+    std::memcpy(&h, header.data(), sizeof(h));
+    const uint32_t slots = slotsPerPage(recordSize);
+    if (h.magic != HEAP_MAGIC || h.recordSize != recordSize ||
+        h.numRecords > static_cast<uint64_t>(h.numPages) * slots ||
+        (h.numPages == 0 ? h.numRecords != 0 :
+         h.numRecords <= static_cast<uint64_t>(h.numPages - 1) * slots))
+      throw std::runtime_error("Cabecera heap invalida: " + path);
+    file.seekg(0, std::ios::end);
+    if (!file || file.tellg() != static_cast<std::streamoff>(h.numPages + uint64_t(1)) * PAGE_SIZE)
+      throw std::runtime_error("Longitud heap invalida: " + path);
+    uint32_t pageId = h.numPages, count = 0;
+    if (pageId) {
+      file.seekg(static_cast<std::streamoff>(pageId) * PAGE_SIZE);
+      if (!file.read(page.data(), PAGE_SIZE)) throw std::runtime_error("Pagina truncada: " + path);
+      std::memcpy(&count, page.data(), sizeof(count));
+      if (count != h.numRecords - static_cast<uint64_t>(pageId - 1) * slots)
+        throw std::runtime_error("Contador de pagina inconsistente: " + path);
+    }
+    if (!pageId || count == slots) {
+      if (h.numPages == UINT32_MAX) throw std::overflow_error("Demasiadas paginas");
+      pageId = ++h.numPages;
+      count = 0;
+      std::fill(page.begin(), page.end(), 0);
+    }
+    RowID rid{pageId, static_cast<uint16_t>(count)};
+    std::memcpy(page.data() + PAGE_HEADER + static_cast<std::size_t>(count) * recordSize,
+                record, recordSize);
+    ++count;
+    std::memcpy(page.data(), &count, sizeof(count));
+    ++h.numRecords;
+    std::memcpy(header.data(), &h, sizeof(h));
+    file.seekp(static_cast<std::streamoff>(pageId) * PAGE_SIZE);
+    file.write(page.data(), PAGE_SIZE);
+    file.flush();
+    if (!file) throw std::runtime_error("Fallo de escritura; estado heap incierto: " + path);
+    file.seekp(0);
+    file.write(header.data(), PAGE_SIZE);
+    file.flush();
+    if (!file) throw std::runtime_error("Fallo de cabecera; estado heap incierto: " + path);
+    file.close();
+    if (!file) throw std::runtime_error("Fallo al cerrar; estado heap incierto: " + path);
+    return rid;
+  }
+};
+
 class HeapFileReader {
 private:
   std::ifstream in;
@@ -113,8 +172,16 @@ public:
     if (!in.read(header.data(), PAGE_SIZE))
       throw std::runtime_error("Archivo de datos truncado: " + path);
     std::memcpy(&hdr, header.data(), sizeof(hdr));
-    if (hdr.magic != HEAP_MAGIC || hdr.recordSize == 0)
+    if (hdr.magic != HEAP_MAGIC || hdr.recordSize == 0 || hdr.recordSize > PAGE_SIZE - PAGE_HEADER)
       throw std::runtime_error("Formato de archivo invalido: " + path);
+    const auto slots = slotsPerPage(hdr.recordSize);
+    if (hdr.numRecords > static_cast<uint64_t>(hdr.numPages) * slots ||
+        (hdr.numPages == 0 ? hdr.numRecords != 0 :
+         hdr.numRecords <= static_cast<uint64_t>(hdr.numPages - 1) * slots))
+      throw std::runtime_error("Cabecera heap inconsistente: " + path);
+    in.seekg(0, std::ios::end);
+    if (!in || in.tellg() != static_cast<std::streamoff>(uint64_t(hdr.numPages) + 1) * PAGE_SIZE)
+      throw std::runtime_error("Longitud heap inconsistente: " + path);
   }
 
   uint32_t recordSize() const { return hdr.recordSize; }
@@ -134,6 +201,10 @@ public:
       ++reads;
     }
     std::memcpy(&count, buf.data(), sizeof(count));
+    const uint32_t slots = slotsPerPage(hdr.recordSize);
+    const uint64_t expected = pageId == hdr.numPages
+        ? hdr.numRecords - static_cast<uint64_t>(pageId - 1) * slots : slots;
+    if (count != expected) throw std::runtime_error("Contador de pagina inconsistente");
     return buf.data() + PAGE_HEADER;
   }
 

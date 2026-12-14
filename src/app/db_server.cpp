@@ -3,7 +3,7 @@
 #include <cstdlib>
 #include <iostream>
 
-#include "../execution_engine/QueryService.h"
+#include "../execution_engine/DatabaseManager.h"
 #include "../network/TCPServer.h"
 
 int main(int argc, char* argv[]) {
@@ -13,19 +13,11 @@ int main(int argc, char* argv[]) {
   int degree = argc > 4 ? std::stoi(argv[4]) : 128;
 
   try {
-    QueryService service(schema, dataDir, degree);   // se inicializa una sola vez
-    if (std::getenv("DB_NO_INDEX")) {
-      service.setUseIndexes(false);
-      std::cout << "[server] indices DESACTIVADOS (solo Seq Scan)\n";
-    } else {
-      try {
-        service.warmUp({"estudiantes", "cursos", "matriculas"});   // bulk load de los B+ Tree
-        std::cout << "[server] indices B+ construidos (t=" << degree << ")\n";
-      } catch (const std::exception& e) {
-        std::cerr << "[server] aviso: no se pudieron precargar indices: " << e.what() << "\n";
-      }
-    }
-    TCPServer server(port, [&service](const std::string& sql) { return service.run(sql); });
+    DatabaseManager manager(schema, dataDir, degree, std::getenv("DB_NO_INDEX") == nullptr);
+    TCPServer server(port, TCPServer::SessionFactory([&manager] {
+      auto session = std::make_shared<DatabaseManager::Session>();
+      return [&manager, session](const std::string& sql) { return manager.run(*session, sql); };
+    }));
     server.run();
   } catch (const std::exception& e) {
     std::cerr << "Fatal: " << e.what() << "\n";

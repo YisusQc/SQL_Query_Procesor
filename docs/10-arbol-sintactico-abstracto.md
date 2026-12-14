@@ -66,3 +66,7 @@ Durante el parsing el proyecto genera `WildcardNode`. Solo después de validar l
 
 No hay nodo de join, subconsulta, agregado o agrupación; sin soporte de `NULL` ni semántica de tres valores. El AST tipado habilita la **ejecución inmediata**, no constituye por sí solo un plan físico optimizado.
 
+
+`InsertStmtNode` conserva el token de la tabla y los tokens de las columnas y literales, incluidas sus posiciones. Se produce desde el árbol de derivación LL(1); la tupla ordenada y tipada se crea durante el análisis semántico.
+
+`DDLStmtNode` conserva el tipo de sentencia, nombre y definiciones de columnas con sus tokens y posiciones.

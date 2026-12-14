@@ -38,8 +38,8 @@ int main() {
   std::cout << "\n\n========== PRUEBAS DE GRAMATICA ==========\n";
 
   check(
-    grammar.getProductions().size() == 28,
-    "La gramatica contiene 28 producciones"
+    grammar.getProductions().size() == 47,
+    "La gramatica contiene 47 producciones (SELECT, INSERT y DDL)"
   );
 
   check(
@@ -96,6 +96,20 @@ int main() {
     "M[WHERE_OPT, SEMICOLON] tiene produccion epsilon"
   );
 
+  check(firstFollow.getFirst(NonTerminal::QUERY).count(TokenType::KEYWORD_INSERT) == 1,
+        "FIRST(QUERY) contiene INSERT");
+  check(firstFollow.getFollow(NonTerminal::COLUMN_TAIL).count(TokenType::RPAREN) == 1,
+        "FOLLOW(COLUMN_TAIL) incluye RPAREN");
+  check(table.getProduction(NonTerminal::QUERY, TokenType::KEYWORD_INSERT)->id == 29 &&
+        table.getProduction(NonTerminal::INSERT_COLUMNS, TokenType::KEYWORD_VALUES)->id == 31,
+        "Tabla predictiva reconoce INSERT y columnas opcionales");
+  check(firstFollow.getFirst(NonTerminal::QUERY).count(TokenType::KEYWORD_CREATE) &&
+        firstFollow.getFirst(NonTerminal::QUERY).count(TokenType::KEYWORD_USE),
+        "FIRST(QUERY) incluye CREATE y USE");
+  check(table.getProduction(NonTerminal::QUERY, TokenType::KEYWORD_CREATE)->id == 39 &&
+        table.getProduction(NonTerminal::QUERY, TokenType::KEYWORD_USE)->id == 40 &&
+        table.getProduction(NonTerminal::PRIMARY_OPT, TokenType::COMMA)->id == 47,
+        "Tabla predictiva resuelve DDL y PRIMARY KEY opcional");
   summary();
 
   return failed == 0 ? 0 : 1;

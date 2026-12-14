@@ -15,6 +15,17 @@ Para `A -> α`:
 | Fila A | Lookahead a | M[A,a] | Interpretación |
 |---|---|---|---|
 | QUERY | KEYWORD_SELECT | P1 | Inicio de consulta |
+| QUERY | KEYWORD_INSERT | P29 | Inicio de inserción |
+| QUERY | KEYWORD_CREATE / KEYWORD_USE | P39 / P40 | DDL o cambio de base |
+| CREATE_BODY | KEYWORD_DATABASE / KEYWORD_TABLE | P41 / P42 | Crear base o tabla |
+| COLUMN_DEF | IDENTIFIER | P43 | Nombre, tipo y PK opcional |
+| COLUMN_DEF_TAIL | COMMA / RPAREN | P44 / P45 | Siguiente columna o ε |
+| PRIMARY_OPT | KEYWORD_PRIMARY / COMMA / RPAREN | P46 / P47 / P47 | PK o ε |
+| INSERT_COLUMNS | LPAREN / VALUES | P30 / P31 | Lista o ε |
+| INSERT_VALUES | literales | P32 | Primer valor |
+| INSERT_VALUE_TAIL | COMMA / RPAREN | P33 / P34 | Continuar o ε |
+| INSERT_LITERAL | INTEGER / DECIMAL / STRING / BOOLEAN | P35 / P36 / P37 / P38 | Valor literal |
+| COLUMN_TAIL | RPAREN | P7 | Terminar columnas de INSERT |
 | PROJECTION | STAR | P3 | Seleccionar todas las columnas |
 | PROJECTION | IDENTIFIER | P4 | Lista explícita |
 | COLUMN_TAIL | COMMA | P6 | Continuar columnas |

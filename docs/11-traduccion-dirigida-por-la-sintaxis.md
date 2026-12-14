@@ -1,4 +1,4 @@
-# 11. Traducción dirigida por la sintaxis (SDT) de las 28 producciones
+# 11. Traducción dirigida por la sintaxis (SDT) de las 47 producciones
 
 ## Distinción esencial
 
@@ -47,6 +47,8 @@ Los atributos heredados en colas se implementan como variables locales de acumul
 | 26 | VALUE: DECIMAL_LITERAL | `LiteralNode`, FLOAT |
 | 27 | VALUE: STRING_LITERAL | `LiteralNode`, VARCHAR |
 | 28 | VALUE: BOOLEAN_LITERAL | `LiteralNode`, BOOLEAN |
+| 29–38 | INSERT, columnas y literales | `InsertStmtNode`, tabla, columnas y tokens con posición |
+| 39–47 | CREATE, USE y definiciones | `DDLStmtNode` con nombres y columnas |
 
 ## Traducción de AND/OR
 

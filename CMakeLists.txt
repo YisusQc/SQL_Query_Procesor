@@ -102,5 +102,7 @@ if(BUILD_TESTING)
   add_sql_test(integration_tests IntegrationTests)
   add_sql_test(executor_tests    ExecutorTests)
   add_sql_test(network_tests     NetworkTests)
+  add_sql_test(insert_tests      InsertTests)
+  add_sql_test(ddl_tests         DDLTests)
 endif()
 

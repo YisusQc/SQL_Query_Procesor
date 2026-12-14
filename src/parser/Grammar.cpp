@@ -236,6 +236,25 @@ Grammar::Grammar() {
         Symbol::T(TokenType::BOOLEAN_LITERAL)
       }
     }
+    ,{29, NonTerminal::QUERY, {Symbol::T(TokenType::KEYWORD_INSERT), Symbol::T(TokenType::KEYWORD_INTO), Symbol::T(TokenType::IDENTIFIER), Symbol::N(NonTerminal::INSERT_COLUMNS), Symbol::T(TokenType::KEYWORD_VALUES), Symbol::T(TokenType::LPAREN), Symbol::N(NonTerminal::INSERT_VALUES), Symbol::T(TokenType::RPAREN), Symbol::T(TokenType::SEMICOLON)}}
+    ,{30, NonTerminal::INSERT_COLUMNS, {Symbol::T(TokenType::LPAREN), Symbol::N(NonTerminal::COLUMN_LIST), Symbol::T(TokenType::RPAREN)}}
+    ,{31, NonTerminal::INSERT_COLUMNS, {}}
+    ,{32, NonTerminal::INSERT_VALUES, {Symbol::N(NonTerminal::INSERT_LITERAL), Symbol::N(NonTerminal::INSERT_VALUE_TAIL)}}
+    ,{33, NonTerminal::INSERT_VALUE_TAIL, {Symbol::T(TokenType::COMMA), Symbol::N(NonTerminal::INSERT_LITERAL), Symbol::N(NonTerminal::INSERT_VALUE_TAIL)}}
+    ,{34, NonTerminal::INSERT_VALUE_TAIL, {}}
+    ,{35, NonTerminal::INSERT_LITERAL, {Symbol::T(TokenType::INTEGER_LITERAL)}}
+    ,{36, NonTerminal::INSERT_LITERAL, {Symbol::T(TokenType::DECIMAL_LITERAL)}}
+    ,{37, NonTerminal::INSERT_LITERAL, {Symbol::T(TokenType::STRING_LITERAL)}}
+    ,{38, NonTerminal::INSERT_LITERAL, {Symbol::T(TokenType::BOOLEAN_LITERAL)}}
+    ,{39, NonTerminal::QUERY, {Symbol::T(TokenType::KEYWORD_CREATE), Symbol::N(NonTerminal::CREATE_BODY), Symbol::T(TokenType::SEMICOLON)}}
+    ,{40, NonTerminal::QUERY, {Symbol::T(TokenType::KEYWORD_USE), Symbol::T(TokenType::IDENTIFIER), Symbol::T(TokenType::SEMICOLON)}}
+    ,{41, NonTerminal::CREATE_BODY, {Symbol::T(TokenType::KEYWORD_DATABASE), Symbol::T(TokenType::IDENTIFIER)}}
+    ,{42, NonTerminal::CREATE_BODY, {Symbol::T(TokenType::KEYWORD_TABLE), Symbol::T(TokenType::IDENTIFIER), Symbol::T(TokenType::LPAREN), Symbol::N(NonTerminal::COLUMN_DEF), Symbol::N(NonTerminal::COLUMN_DEF_TAIL), Symbol::T(TokenType::RPAREN)}}
+    ,{43, NonTerminal::COLUMN_DEF, {Symbol::T(TokenType::IDENTIFIER), Symbol::T(TokenType::IDENTIFIER), Symbol::N(NonTerminal::PRIMARY_OPT)}}
+    ,{44, NonTerminal::COLUMN_DEF_TAIL, {Symbol::T(TokenType::COMMA), Symbol::N(NonTerminal::COLUMN_DEF), Symbol::N(NonTerminal::COLUMN_DEF_TAIL)}}
+    ,{45, NonTerminal::COLUMN_DEF_TAIL, {}}
+    ,{46, NonTerminal::PRIMARY_OPT, {Symbol::T(TokenType::KEYWORD_PRIMARY), Symbol::T(TokenType::KEYWORD_KEY)}}
+    ,{47, NonTerminal::PRIMARY_OPT, {}}
   };
 }
 
@@ -258,6 +277,15 @@ const Production* Grammar::getProductionById(int id) const {
 // CONVERTIR NO TERMINAL A TEXTO
 std::string toString(NonTerminal nt) {
   switch (nt) {
+    case NonTerminal::CREATE_BODY: return "CREATE_BODY";
+    case NonTerminal::COLUMN_DEF: return "COLUMN_DEF";
+    case NonTerminal::COLUMN_DEF_TAIL: return "COLUMN_DEF_TAIL";
+    case NonTerminal::PRIMARY_OPT: return "PRIMARY_OPT";
+    case NonTerminal::INSERT_COLUMNS: return "INSERT_COLUMNS";
+    case NonTerminal::INSERT_VALUES: return "INSERT_VALUES";
+    case NonTerminal::INSERT_VALUE_TAIL: return "INSERT_VALUE_TAIL";
+    case NonTerminal::INSERT_LITERAL: return "INSERT_LITERAL";
+    case NonTerminal::COUNT: return "COUNT";
     case NonTerminal::QUERY:
       return "QUERY";
 
@@ -311,6 +339,17 @@ std::string toString(const Symbol& symbol) {
   }
 
   switch (symbol.terminal) {
+    case TokenType::KEYWORD_CREATE: return "KEYWORD_CREATE";
+    case TokenType::KEYWORD_DATABASE: return "KEYWORD_DATABASE";
+    case TokenType::KEYWORD_TABLE: return "KEYWORD_TABLE";
+    case TokenType::KEYWORD_USE: return "KEYWORD_USE";
+    case TokenType::KEYWORD_PRIMARY: return "KEYWORD_PRIMARY";
+    case TokenType::KEYWORD_KEY: return "KEYWORD_KEY";
+    case TokenType::KEYWORD_INSERT: return "KEYWORD_INSERT";
+    case TokenType::KEYWORD_INTO: return "KEYWORD_INTO";
+    case TokenType::KEYWORD_VALUES: return "KEYWORD_VALUES";
+    case TokenType::LPAREN: return "LPAREN";
+    case TokenType::RPAREN: return "RPAREN";
     case TokenType::KEYWORD_SELECT:
       return "KEYWORD_SELECT";
 

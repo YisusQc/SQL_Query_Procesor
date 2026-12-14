@@ -26,6 +26,15 @@ private:
   }
 public:
   Keywords() {
+    reservedWords["CREATE"] = TokenType::KEYWORD_CREATE;
+    reservedWords["DATABASE"] = TokenType::KEYWORD_DATABASE;
+    reservedWords["TABLE"] = TokenType::KEYWORD_TABLE;
+    reservedWords["USE"] = TokenType::KEYWORD_USE;
+    reservedWords["PRIMARY"] = TokenType::KEYWORD_PRIMARY;
+    reservedWords["KEY"] = TokenType::KEYWORD_KEY;
+    reservedWords["INSERT"] = TokenType::KEYWORD_INSERT;
+    reservedWords["INTO"] = TokenType::KEYWORD_INTO;
+    reservedWords["VALUES"] = TokenType::KEYWORD_VALUES;
     reservedWords["SELECT"] = TokenType::KEYWORD_SELECT;
     reservedWords["FROM"] = TokenType::KEYWORD_FROM;
     reservedWords["WHERE"] = TokenType::KEYWORD_WHERE;

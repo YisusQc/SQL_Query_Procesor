@@ -193,12 +193,6 @@ bool CatalogManager::loadFromFile(const std::string& path) {
       loadedTables.emplace(tableKey, std::move(table));
     }
 
-    if (loadedTables.empty()) {
-      throw std::runtime_error(
-        "El catálogo no contiene ninguna tabla."
-      );
-    }
-
     // La carga fue exitosa: reemplazar el catálogo anterior.
     tables.swap(loadedTables);
     lastError.clear();

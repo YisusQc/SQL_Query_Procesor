@@ -16,7 +16,7 @@ mutable IndexManager indexes;
 std::atomic<bool> useIndexes{true};
 ```
 
-Se verifican LL(1), tabla y carga del JSON al iniciar; el servidor prepara opcionalmente índices con `warmUp()`. Después, por cada `run(const std::string& sql) const`:
+Se verifican LL(1), tabla y carga del JSON al iniciar; los índices se construyen al acceder a cada tabla; `warmUp()` permite prepararlos explícitamente. Después, por cada `run(const std::string& sql) const`:
 
 ```cpp
 Lexer lexer(sql);
@@ -65,7 +65,7 @@ No se envían `Token`, `ParseResult`, `SemanticResult`, ni nodos AST por red: so
 
 Las estructuras de gramática/tabla/catálogo permanecen en lectura compartida. Cada `run` crea tokens y AST propios; cada `QueryExecutor` construye su `TableScanner` con archivo, buffer y contador propios. `IndexManager` serializa construcción de índices con `shared_mutex` y permite lecturas paralelas. Si falla una consulta, se devuelve un mensaje `ERROR`, y la sesión puede continuar.
 
-**Límites:** solo operaciones SELECT, sin transacciones, modificaciones concurrentes, planificador de costes ni buffer pool global de varias páginas. El lector de HeapFile tiene un buffer local de **una** página; no equivale a un Buffer Manager completo.
+**Límites:** admite SELECT, INSERT, CREATE DATABASE, CREATE TABLE y USE; no hay transacciones, planificador de costes ni buffer pool global de varias páginas. El lector de HeapFile tiene un buffer local de **una** página; no equivale a un Buffer Manager completo.
 
 ## Referencias del código
 
@@ -73,3 +73,5 @@ Las estructuras de gramática/tabla/catálogo permanecen en lectura compartida. 
 - [`QueryExecutor.h`](https://github.com/YisusQc/SQL_Query_Procesor/blob/34a6bc60337232eebe24729a52ec080e46026e80/src/execution_engine/QueryExecutor.h)
 - [`TupleSerializer.h`](https://github.com/YisusQc/SQL_Query_Procesor/blob/34a6bc60337232eebe24729a52ec080e46026e80/src/storage/TupleSerializer.h)
 - [`TCPServer.h`](https://github.com/YisusQc/SQL_Query_Procesor/blob/34a6bc60337232eebe24729a52ec080e46026e80/src/network/TCPServer.h)
+
+`DatabaseManager` despacha sentencias por sesión y protege cada catálogo durante CREATE TABLE; `TCPServer` crea un handler con contexto independiente para cada conexión. Consulte [16](16-creacion-de-bases-y-tablas.md).

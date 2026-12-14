@@ -167,5 +167,27 @@ public:
       tableName(table) {}
 };
 
+class InsertStmtNode : public ASTNode {
+public:
+  Token table;
+  std::vector<Token> columns;
+  std::vector<Token> values;
+  explicit InsertStmtNode(Position position) : ASTNode(position) {}
+};
+
+struct ColumnDefinition {
+  Token name;
+  Token type;
+  bool primaryKey = false;
+};
+
+class DDLStmtNode : public ASTNode {
+public:
+  enum class Kind { CreateDatabase, CreateTable, Use } kind;
+  Token name;
+  std::vector<ColumnDefinition> columns;
+  DDLStmtNode(Kind k, Position position) : ASTNode(position), kind(k) {}
+};
+
 #endif
 

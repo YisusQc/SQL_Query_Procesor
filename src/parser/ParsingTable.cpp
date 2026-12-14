@@ -17,7 +17,7 @@ ParsingTable::ParsingTable(
 void ParsingTable::initializeTable() {
 
   // Crear una fila para cada no terminal.
-  for (int i = 0; i < 14; ++i) {
+  for (int i = 0; i < static_cast<int>(NonTerminal::COUNT); ++i) {
     NonTerminal nt = static_cast<NonTerminal>(i);
     table[nt];
   }
@@ -32,7 +32,7 @@ void ParsingTable::initializeTable() {
   }
 
   // Agregar los terminales presentes en FOLLOW.
-  for (int i = 0; i < 14; ++i) {
+  for (int i = 0; i < static_cast<int>(NonTerminal::COUNT); ++i) {
     NonTerminal nt = static_cast<NonTerminal>(i);
     const auto& follow = firstFollow.getFollow(nt);
     terminals.insert(follow.begin(), follow.end());

@@ -20,7 +20,7 @@ void FirstFollow::initializeSets() {
   }
 
   // Todos los no terminales de la gramatica.
-  for (int i = 0; i < 14; ++i) {
+  for (int i = 0; i < static_cast<int>(NonTerminal::COUNT); ++i) {
     NonTerminal nt = static_cast<NonTerminal>(i);
     firstSets[nt];
     followSets[nt];
