@@ -270,3 +270,55 @@ std::unique_ptr<ExpressionNode> ASTTranslator::value(
   }
 }
 
+
+std::unique_ptr<InsertStmtNode> ASTTranslator::buildInsert(const ParseTreeNode& root) const {
+  requireRule(root, 29);
+  auto stmt = std::make_unique<InsertStmtNode>(root.child(0).token().pos);
+  stmt->table = root.child(2).token();
+  const auto& opt = root.child(3);
+  if (opt.productionId == 30) {
+    const auto& cols = opt.child(1);
+    stmt->columns.push_back(cols.child(0).token());
+    const ParseTreeNode* tail = &cols.child(1);
+    while (tail->productionId == 6) {
+      stmt->columns.push_back(tail->child(1).token());
+      tail = &tail->child(2);
+    }
+    requireRule(*tail, 7);
+  } else requireRule(opt, 31);
+  const auto& vals = root.child(6);
+  requireRule(vals, 32);
+  stmt->values.push_back(vals.child(0).child(0).token());
+  const ParseTreeNode* tail = &vals.child(1);
+  while (tail->productionId == 33) {
+    stmt->values.push_back(tail->child(1).child(0).token());
+    tail = &tail->child(2);
+  }
+  requireRule(*tail, 34);
+  return stmt;
+}
+
+std::unique_ptr<DDLStmtNode> ASTTranslator::buildDDL(const ParseTreeNode& root) const {
+  if (root.productionId == 40) {
+    auto node = std::make_unique<DDLStmtNode>(DDLStmtNode::Kind::Use, root.child(0).token().pos);
+    node->name = root.child(1).token();
+    return node;
+  }
+  requireRule(root, 39);
+  const auto& body = root.child(1);
+  auto kind = body.productionId == 41 ? DDLStmtNode::Kind::CreateDatabase : DDLStmtNode::Kind::CreateTable;
+  auto node = std::make_unique<DDLStmtNode>(kind, root.child(0).token().pos);
+  node->name = body.child(1).token();
+  if (kind == DDLStmtNode::Kind::CreateTable) {
+    requireRule(body, 42);
+    auto append = [&](const ParseTreeNode& def) {
+      requireRule(def, 43);
+      node->columns.push_back({def.child(0).token(), def.child(1).token(), def.child(2).productionId == 46});
+    };
+    append(body.child(3));
+    const ParseTreeNode* tail = &body.child(4);
+    while (tail->productionId == 44) { append(tail->child(1)); tail = &tail->child(2); }
+    requireRule(*tail, 45);
+  }
+  return node;
+}

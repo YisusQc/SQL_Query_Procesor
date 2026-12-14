@@ -46,17 +46,17 @@ Con `estudiantes` (49 B/registro) caben 83 registros por página. El catálogo m
 - **Split:** al llegar a `2t` claves el nodo se parte en dos de `t` claves; en una hoja la clave separadora se *copia* hacia el padre, en un nodo interno *sube*. Si se divide la raíz, el árbol crece una unidad en altura.
 - **Bulk load:** construye de abajo hacia arriba desde pares ordenados, repartiendo las claves de forma pareja para que ningún nodo viole el mínimo `t-1`.
 - **Grado elegido: `t = 128`** (hasta 255 claves por nodo). Un nodo ocupa ≈ 255·4 B (claves) + 256·8 B (hijos) ≈ 3 KB, es decir, **cabe en una página de 4 KB**, que es lo que se haría con un árbol paginado en disco. Con 1 000 000 de claves la altura es 3 (3 nodos por búsqueda). Para la demo de splits se usa `t = 2`.
-- Las claves son únicas y el índice cubre la **clave primaria `INT`** de cada tabla. El índice vive en memoria y se reconstruye con bulk load al iniciar el servidor.
+- Las claves son únicas y el índice cubre la **clave primaria `INT`** de cada tabla. El índice vive en memoria y se reconstruye con bulk load al acceder a la tabla.
 
 ## 4. Sincronización
 
-- Todas las operaciones del servidor son de **solo lectura**.
+- SELECT e INSERT usan un bloqueo compartido/exclusivo por tabla, respectivamente.
 - `CatalogManager`, gramática y tabla LL(1) se construyen una vez y después solo se leen (`const`).
 - Cada consulta crea su propio `TableScanner` → su propio `std::ifstream`, buffer de página y contador de I/O: **no existe puntero de archivo compartido** (sin carreras en `seekg/read`).
-- Los B+ Tree son inmutables tras el bulk load; `search`/`rangeSearch` son `const` y no escriben nada.
-- `IndexManager` usa `std::shared_mutex`: `shared_lock` para consultar (varios lectores a la vez) y `unique_lock` solo para construir un índice la primera vez (doble verificación).
-- Sin bloqueos anidados → no hay posibilidad de deadlock. El log del servidor usa un `std::mutex` propio para no mezclar líneas.
-- Verificado con ThreadSanitizer (0 advertencias) en `IntegrationTests` (8 hilos × 100 consultas) y `NetworkTests` (8 clientes TCP simultáneos).
+- Los B+ Tree se actualizan incrementalmente en INSERT bajo el bloqueo exclusivo de su tabla; `search`/`rangeSearch` son `const`.
+- `IndexManager` usa `std::shared_mutex`: `shared_lock` para consultar (varios lectores a la vez) y `unique_lock` para construcción y modificación del mapa de índices.
+- Orden: primero el bloqueo de tabla, después el mutex de `IndexManager`; el registro de bloqueos se libera antes de adquirir el de tabla. El log usa un `std::mutex` propio.
+- Las pruebas históricas de lectura se verificaron con ThreadSanitizer; esa ejecución no cubría INSERT.
 
 ## 5. Protocolo TCP
 
@@ -89,3 +89,14 @@ El Index Scan fue ≈ 2 100 veces más rápido por consulta. Construcción del �
 - Índice únicamente sobre PK `INT` y en memoria; el Index Scan se usa con `=`, `<`, `<=`, `>`, `>=` combinados con `AND`. Con `OR` o `<>` se usa Seq Scan para no perder filas.
 - La gramática del parser solo admite `columna OP literal` (no `5 < id`).
 
+
+### Append persistente del heap
+
+`HeapFileAppender::append` abre un archivo heap existente sin truncarlo, valida su
+cabecera, longitud y contador de la última página, escribe el registro y actualiza
+los contadores; devuelve el RowID asignado. Requiere exclusión externa durante toda
+la operación y está conectado a INSERT y a IndexManager. Las escrituras se
+comprueban y vacían antes de devolver, pero no se usa `fsync`, WAL ni transacciones:
+una interrupción o fallo de escritura puede dejar el archivo inconsistente, incluso
+cuando el método informa de un error. No debe seguir utilizándose tras ese error
+sin recuperación o revisión externa. El reinicio abrupto no está garantizado.

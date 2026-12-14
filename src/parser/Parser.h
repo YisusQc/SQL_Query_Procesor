@@ -22,6 +22,8 @@ struct ParseResult {
 
   // AST disponible solamente si la sintaxis es valida.
   std::unique_ptr<SelectStmtNode> ast;
+  std::unique_ptr<InsertStmtNode> insertAst;
+  std::unique_ptr<DDLStmtNode> ddlAst;
 };
 
 class Parser {

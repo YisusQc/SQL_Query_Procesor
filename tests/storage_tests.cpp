@@ -111,6 +111,34 @@ int main() {
     check(r.numRecords() == 0 && r.numPages() == 0, "tabla vacia: 0 registros, 0 paginas");
     std::remove(empty.c_str());
   }
+  // Append preserva los RowID y atraviesa el limite de pagina tras reapertura.
+  {
+    std::string ap = (std::filesystem::temp_directory_path() / "append_storage_test.tbl").string();
+    { storage::HeapFileWriter w(ap, rs); }
+    std::vector<char> bytes(rs);
+    std::vector<storage::RowID> ids;
+    for (uint32_t i = 0; i <= spp; ++i) {
+      ser.serialize({int32_t(i), std::string("append"), 0.0, true}, bytes.data());
+      ids.push_back(storage::HeapFileAppender::append(ap, rs, bytes.data()));
+    }
+    check(ids[0] == storage::RowID{1, 0} && ids[spp] == storage::RowID{2, 0},
+          "append en tabla vacia y en pagina llena");
+    storage::HeapFileReader r(ap);
+    check(r.numRecords() == spp + 1 && r.numPages() == 2, "cabecera persistente tras append");
+    bool all = true;
+    tbl::Tuple tuple;
+    for (uint32_t i = 0; i <= spp; ++i) {
+      all &= r.fetch(ids[i], bytes.data());
+      ser.deserialize(bytes.data(), tuple);
+      all &= std::get<int32_t>(tuple[0]) == static_cast<int32_t>(i);
+    }
+    check(all, "append conserva registros y RowID anteriores tras reapertura");
+    bool threw = false;
+    try { storage::HeapFileAppender::append(ap, rs + 1, bytes.data()); }
+    catch (const std::runtime_error&) { threw = true; }
+    check(threw, "append rechaza tamano incompatible");
+    std::remove(ap.c_str());
+  }
   std::remove(path.c_str());
 
   TestSupport::summary();

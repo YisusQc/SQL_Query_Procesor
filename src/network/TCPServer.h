@@ -6,6 +6,8 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <unordered_set>
 #include <csignal>
 #include <functional>
 #include <iostream>
@@ -25,8 +27,10 @@
 class TCPServer {
 public:
   using Handler = std::function<std::string(const std::string&)>;
+  using SessionFactory = std::function<Handler()>;
 
   TCPServer(int port, Handler h) : port_(port), handler_(std::move(h)) {}
+  TCPServer(int port, SessionFactory factory) : port_(port), factory_(std::move(factory)) {}
   ~TCPServer() { stop(); }
   TCPServer(const TCPServer&) = delete;
   TCPServer& operator=(const TCPServer&) = delete;
@@ -64,15 +68,23 @@ public:
       if (fd < 0) continue;
       proto::tune(fd);
       int id = ++nextId_;
-      ++active_;
-      std::thread(&TCPServer::session, this, fd, id).detach();
+      {
+        std::lock_guard<std::mutex> lk(sessionMtx_);
+        if (stopping_) { ::close(fd); break; }
+        sessions_.insert(fd);
+        ++active_;
+        try { std::thread(&TCPServer::session, this, fd, id).detach(); }
+        catch (...) { sessions_.erase(fd); --active_; ::close(fd); throw; }
+      }
     }
-    if (listenFd_ >= 0) { ::close(listenFd_); listenFd_ = -1; }
+    int fd = listenFd_.exchange(-1);
+    if (fd >= 0) ::close(fd);
   }
 
   void run() { start(); serve(); }
 
-  // Detiene el servidor: deja de aceptar y espera (max. 5 s) a que terminen las sesiones.
+  // Deja de aceptar, despierta clientes inactivos y espera todas las sesiones.
+  // El hilo externo que ejecuta serve() debe unirse antes de destruir el servidor.
   void stop() {
     if (listenFd_ < 0 && active_ == 0) return;
     if (!stopping_.exchange(true) && listenFd_ >= 0) {
@@ -84,8 +96,9 @@ public:
       ::connect(wake, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
       ::close(wake);
     }
-    for (int i = 0; i < 500 && active_ > 0; ++i)
-      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    std::unique_lock<std::mutex> lk(sessionMtx_);
+    for (int fd : sessions_) ::shutdown(fd, SHUT_RDWR);
+    sessionCv_.wait(lk, [this] { return sessions_.empty(); });
   }
 
   int port() const { return port_; }
@@ -100,31 +113,45 @@ private:
 
   void session(int fd, int id) {
     log("cliente " + std::to_string(id) + " conectado");
-    std::string sql;
-    while (proto::recvFrame(fd, sql)) {
-      std::string resp;
-      try {
-        resp = handler_(sql);
-      } catch (const std::exception& e) {          // aislamiento de fallos por sesion
-        resp = std::string("ERROR\n") + e.what();
-      } catch (...) {
-        resp = "ERROR\nerror interno";
+    try {
+      Handler sessionHandler = factory_ ? factory_() : handler_;
+      std::string sql;
+      while (proto::recvFrame(fd, sql)) {
+        std::string resp;
+        try {
+          resp = sessionHandler(sql);
+        } catch (const std::exception& e) {
+          resp = std::string("ERROR\n") + e.what();
+        } catch (...) {
+          resp = "ERROR\nerror interno";
+        }
+        if (!proto::sendFrame(fd, resp)) break;
       }
-      if (!proto::sendFrame(fd, resp)) break;      // cliente caido
+    } catch (...) {
+      // Fallo al crear el contexto: se cierra solamente esta sesion.
     }
-    ::close(fd);                                   // libera el recurso del hilo
     log("cliente " + std::to_string(id) + " desconectado");
-    --active_;                                     // siempre lo ultimo que toca el hilo
+    {
+      std::lock_guard<std::mutex> lk(sessionMtx_);
+      sessions_.erase(fd);
+      ::close(fd);
+      --active_;
+      sessionCv_.notify_all();
+    }
   }
 
   int port_;
-  int listenFd_ = -1;
+  std::atomic<int> listenFd_{-1};
   Handler handler_;
+  SessionFactory factory_;
   bool verbose_ = true;
   std::atomic<bool> stopping_{false};
   std::atomic<int> nextId_{0};
   std::atomic<int> active_{0};
   std::mutex logMtx_;
+  std::mutex sessionMtx_;
+  std::condition_variable sessionCv_;
+  std::unordered_set<int> sessions_;
 };
 
 #endif

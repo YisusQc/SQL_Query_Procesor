@@ -47,3 +47,7 @@ Con gramática fija y un único token de anticipación, el reconocimiento LL(1) 
 
 El parser es **no recursivo**; `ASTTranslator` recorre *después* el árbol de derivación. No utiliza el antiguo `ASTBuilder` en la ruta de producción; ver [11. SDT](11-traduccion-dirigida-por-la-sintaxis.md).
 
+
+`ParseResult` también puede contener `insertAst` tras aplicar P29; el árbol se traduce mediante `ASTTranslator::buildInsert`, después de la validación LL(1), sin un parser alternativo. El AST SELECT anterior permanece disponible en `ast`.
+
+Para CREATE y USE, `ParseResult::ddlAst` se construye desde P39–P47. El mismo parser LL(1) procesa todas las sentencias.

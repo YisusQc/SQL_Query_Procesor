@@ -1,6 +1,6 @@
 # Motor de consultas SQL en disco con servidor TCP concurrente
 
-Proyecto en **C++17** que implementa, de extremo a extremo, un servidor de base de datos relacional para sentencias `SELECT`:
+Proyecto en **C++17** que implementa, de extremo a extremo, un servidor de base de datos relacional para sentencias `SELECT`, `INSERT`, `CREATE DATABASE`, `CREATE TABLE` y `USE`:
 
 ```text
  db_client (REPL) ──TCP──► db_server ──► un hilo por cliente
@@ -26,7 +26,7 @@ Las consultas se ejecutan sobre archivos de datos reales (páginas de 4 KB con `
 - **Índice B+ Tree (`src/index`):** `insert`, `search`, búsqueda por rango, división de nodos (*split*) con registro de cada división, carga masiva (*bulk load*) y verificación de invariantes.
 - **Motor de ejecución (`src/execution_engine`):** `ExpressionEvaluator` (recorrido postorden del AST, sin estado), `QueryExecutor` (escaneo, filtro, proyección y tiempo en ms), `TableScanner` (SeqScan y acceso por `RowID`) y `QueryService` (pipeline completo). El ejecutor elige **Index Scan** cuando el `WHERE` restringe la clave primaria y **Seq Scan** en los demás casos.
 - **Red (`src/network`):** protocolo con prefijo de longitud, lectura fragmentada, servidor con un `std::thread` por cliente y cliente interactivo (REPL).
-- **Concurrencia segura:** cada consulta usa su propio descriptor de archivo y su propio buffer de página; el catálogo, la gramática y los índices son de solo lectura una vez construidos; los índices se crean bajo `std::shared_mutex`. Verificado con ThreadSanitizer y AddressSanitizer.
+- **Concurrencia segura:** cada consulta usa su propio descriptor de archivo y su propio buffer de página; cada catálogo en uso y la gramática son de solo lectura; un `shared_mutex` por tabla protege el acceso concurrente al heap y al índice.
 
 ## Subconjunto SQL
 
@@ -35,6 +35,8 @@ SELECT nombre, edad
 FROM estudiantes
 WHERE edad >= 18 AND activo = TRUE;
 ```
+
+INSERT requiere un valor para cada columna, con lista opcional en cualquier orden. VARCHAR admite hasta 31 bytes. Véase [INSERT, persistencia y concurrencia](docs/15-insert-y-actualizacion-del-indice.md).
 
 Una sola tabla en `FROM`, proyección explícita o `*`, comparaciones `=`, `<>` / `!=`, `<`, `>`, `<=`, `>=` entre una columna y un literal, y operadores `AND`, `OR` (precedencia `AND` > `OR`). Tipos: `INT`, `FLOAT`, `VARCHAR`, `BOOLEAN`. No se admiten `JOIN`, subconsultas, paréntesis, `ORDER BY`, `GROUP BY`, alias, funciones ni `NULL` con lógica de tres valores. Tablas de prueba: `estudiantes`, `cursos` y `matriculas`.
 
@@ -86,7 +88,7 @@ Todos los ejecutables se enlazan con `Threads::Threads` (`-pthread`). Los binari
 Ejecutar siempre desde la raíz del repositorio (se usa `catalog/schema.json`).
 
 ```bash
-./bin/gen_data data                                    # crea data/*.tbl: 5000 estudiantes, 1000 cursos, 10000 matrículas
+./bin/gen_data data                                    # ATENCION: sobrescribe archivos existentes; usar carpeta nueva
 ./bin/db_server 5432 catalog/schema.json data          # servidor: [puerto] [esquema] [carpeta de datos] [t del B+ Tree]
 ./bin/db_client 127.0.0.1 5432                         # cliente: abrir uno por terminal (hasta N clientes simultáneos)
 ```
@@ -121,7 +123,8 @@ Las consultas con errores léxicos, sintácticos o semánticos devuelven `[ERROR
 ## Pruebas
 
 ```bash
-ctest --test-dir build --output-on-failure      # las 12 suites
+ctest --test-dir build --output-on-failure      # las 14 suites
+./tools/test_sgbd.sh                           # demostración TCP con datos temporales
 ```
 
 | Suite | Qué verifica |
@@ -131,16 +134,19 @@ ctest --test-dir build --output-on-failure      # las 12 suites
 | `StorageTests` | Serializador (ida y vuelta, truncado, tipos erróneos), páginas, `RowID`, conteo de I/O, archivos inválidos y tabla vacía |
 | `IntegrationTests` | Pipeline completo, Index Scan ≡ Seq Scan, elección del método de acceso, errores y 8 hilos × 100 consultas |
 | `ExecutorTests` | Exactitud valor por valor de 63 consultas (todos los operadores, `AND`/`OR`, 4 tipos, proyecciones) frente a un cálculo independiente en C++, con y sin índices |
+| `InsertTests`, `DDLTests` | Escrituras, DDL, sesiones, persistencia y concurrencia sobre datos temporales |
 | `NetworkTests` | Protocolo: peticiones fragmentadas byte a byte, tramas pegadas, respuesta de 10 000 filas, 0 filas, errores léxico/sintáctico/semántico, desconexiones abruptas (cierre a medias, RST, longitud absurda), 8 clientes simultáneos con comparación exacta del contenido y apagado sin hilos huérfanos |
 
 ## Fase 1: almacenamiento e índices (demostración)
 
 ```bash
 ./build/btree_demo 2 15          # inserción con t=2: muestra cada split y el crecimiento de altura
-./build/benchmark 200000 2000    # Index Scan vs Full Table Scan: tiempo, páginas leídas y nodos
+BENCH_DIR=$(mktemp -d /tmp/sql-bench.XXXXXX)
+TMPDIR="$BENCH_DIR" ./build/benchmark 200000 2000
+rm -rf "$BENCH_DIR"              # evita reutilizar /tmp/bench_data de otro trabajo
 ```
 
-Resultado del benchmark (200 000 registros, `t = 128`, macOS Intel):
+Resultado histórico del benchmark (200 000 registros, `t = 128`, macOS Intel):
 
 | Método | µs / consulta | páginas leídas / consulta |
 |---|---|---|
@@ -167,15 +173,39 @@ Construcción del índice: inserción uno a uno ≈ 50 ms (1 061 splits) frente 
 - `docs/01-arquitectura.md` a `docs/08-contrato-entre-fases.md`: fundamentos de lexer y parser.
 - `docs/09-catalogo-de-metadatos.md`: estructura del catálogo y esquema.
 - `docs/10-arbol-sintactico-abstracto.md`: AST, nodos y tipos.
-- `docs/11-traduccion-dirigida-por-la-sintaxis.md`: acciones asociadas a las 28 producciones.
+- `docs/11-traduccion-dirigida-por-la-sintaxis.md`: acciones asociadas a las 47 producciones.
 - `docs/12-analizador-semantico.md`: reglas y errores semánticos.
 - `docs/13-almacenamiento-e-indices.md`: almacenamiento por páginas, B+ Tree, sincronización, protocolo TCP y benchmark.
+- [docs/17-concurrencia-y-persistencia.md](docs/17-concurrencia-y-persistencia.md): bloqueos y garantías.
+- [docs/18-demostracion-y-preguntas-del-profesor.md](docs/18-demostracion-y-preguntas-del-profesor.md): demostración, medición de un millón de registros y preguntas técnicas.
 
 ## Limitaciones conocidas
 
-- `VARCHAR` de ancho fijo (32 bytes; se trunca a 31 caracteres), porque el catálogo no guarda longitudes.
+- `VARCHAR` de ancho fijo (32 bytes; INSERT rechaza valores de más de 31 bytes), porque el catálogo no guarda longitudes.
 - Sin soporte de `NULL` (el catálogo conserva `nullable`, pero no hay lógica de tres valores).
-- El índice cubre solo la clave primaria `INT` de cada tabla, vive en memoria y se reconstruye por carga masiva al iniciar el servidor.
+- El índice cubre solo la clave primaria `INT` de cada tabla, vive en memoria y se reconstruye por carga masiva al acceder a la tabla.
 - El Index Scan se usa con `=`, `<`, `<=`, `>`, `>=` unidos por `AND`; con `OR` o `<>` se hace Seq Scan para no perder filas.
 - La gramática solo admite `columna OP literal` (no `5 < id`).
-- Las tablas son de solo lectura (el proyecto solo ejecuta `SELECT`).
+- No se admiten UPDATE ni DELETE; INSERT exige todos los campos. CREATE TABLE admite hasta una PK INT.
+
+## Crear bases y tablas
+
+Cada conexión empieza en `default`, que utiliza el catálogo y directorio configurados al iniciar el servidor. `CREATE DATABASE nombre;` crea una base bajo `<data_dir>/databases/nombre/`; `USE nombre;` cambia solo la sesión. Consulte [creación de bases y tablas](docs/16-creacion-de-bases-y-tablas.md).
+
+```sql
+CREATE DATABASE universidad;
+USE universidad;
+CREATE TABLE alumnos (id INT PRIMARY KEY, nombre VARCHAR, edad INT);
+INSERT INTO alumnos VALUES (1, 'Ana', 22);
+SELECT * FROM alumnos WHERE id = 1;
+```
+
+## INSERT
+
+```sql
+INSERT INTO estudiantes VALUES (6001, 'Claudia', 22, 18.5, TRUE);
+INSERT INTO estudiantes (id, nombre, edad, promedio, activo) VALUES (6002, 'Ana', 23, 17.5, TRUE);
+SELECT * FROM estudiantes WHERE id = 6001;
+```
+
+El índice se actualiza sin reconstrucción por cada registro; se reconstruye al reiniciar. No hay WAL ni recuperación garantizada ante cortes abruptos. Consulte [las limitaciones y la demostración aislada](docs/15-insert-y-actualizacion-del-indice.md).

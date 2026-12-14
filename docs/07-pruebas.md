@@ -11,12 +11,12 @@ ctest --test-dir build --output-on-failure
 ctest --test-dir build -V                 # detalles
 ```
 
-## Doce suites registradas en la versión actual
+## Catorce suites registradas en la versión actual
 
 | CTest | Qué cubre |
 |---|---|
 | `LexerTests` | Keywords, identificadores, literales, errores, posiciones |
-| `GrammarTests` | 28 producciones, FIRST, FOLLOW, ausencia de conflictos, tabla LL(1) |
+| `GrammarTests` | 47 producciones, FIRST, FOLLOW, ausencia de conflictos, tabla LL(1) |
 | `ParserTests` | Consultas válidas e inválidas, reconocimiento no recursivo |
 | `CatalogTests` | JSON, tablas, columnas, tipos y ordinales |
 | `ASTTests` | Estructura, operadores y construcción histórica aislada |
@@ -27,8 +27,10 @@ ctest --test-dir build -V                 # detalles
 | `IntegrationTests` | Servicio extremo a extremo y 8 hilos × 100 consultas |
 | `ExecutorTests` | Resultados de SELECT/WHERE y equivalencia con referencia independiente |
 | `NetworkTests` | Tramas, errores recuperables, respuestas grandes, 8 clientes, desconexiones |
+| `InsertTests` | INSERT, persistencia, split B+, concurrencia TCP y duplicados |
+| `DDLTests` | CREATE DATABASE, USE, CREATE TABLE, persistencia y concurrencia |
 
-**Alcance de este documento:** las siete primeras suites son principalmente responsabilidad del analizador; las últimas cinco comprueban los límites con otros módulos. La lista refleja *pruebas registradas*, no una afirmación de haberlas ejecutado en este paquete documental.
+**Alcance de este documento:** las siete primeras suites son principalmente responsabilidad del analizador; las últimas siete comprueban los límites con otros módulos. La lista refleja *pruebas registradas*, no una afirmación de haberlas ejecutado en este paquete documental.
 
 ## Casos demostrables y etapa responsable
 

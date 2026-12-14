@@ -9,7 +9,7 @@
 //     recorridos por rango en orden.
 // Una vez construido, las operaciones const (search, rangeSearch) no modifican
 // ningun dato, por lo que varios hilos pueden consultarlo a la vez.
-// Insertar/bulkLoad NO son thread-safe (se hacen antes de servir consultas).
+// Insertar/bulkLoad NO son thread-safe: el llamador debe excluir lectores y escritores.
 
 #include <cstddef>
 #include <cstdint>

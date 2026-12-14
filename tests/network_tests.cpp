@@ -218,8 +218,15 @@ int main() {
 
   // ---- 7. Apagado limpio
   check(waitFor([&] { return server.activeSessions() == 0; }), "al desconectarse todos, no quedan hilos activos");
+  int idle = connectTo(port);
+  check(idle >= 0 && waitFor([&] { return server.activeSessions() == 1; }),
+        "cliente inactivo conectado antes de stop");
   server.stop();
   serverThread.join();
+  std::string idleResponse;
+  check(!proto::recvFrame(idle, idleResponse) && server.activeSessions() == 0,
+        "stop cierra el cliente inactivo y espera su hilo");
+  ::close(idle);
 
   std::filesystem::remove_all(dir);
   TestSupport::summary();

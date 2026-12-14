@@ -4,6 +4,9 @@
 #include <cctype>
 #include <unordered_set>
 #include <utility>
+#include <cmath>
+#include <limits>
+#include "../storage/RowID.h"
 
 SemanticAnalyzer::SemanticAnalyzer(const CatalogManager& catalog)
   : catalog(catalog) {}
@@ -99,6 +102,18 @@ DataType SemanticAnalyzer::inferExpression(
   }
 
   if (auto* literal = dynamic_cast<LiteralNode*>(expression.get())) {
+    try {
+      if (literal->inferredType == DataType::INT) {
+        const auto n = std::stoll(literal->value);
+        if (n < INT32_MIN || n > INT32_MAX) throw std::out_of_range("INT");
+      } else if (literal->inferredType == DataType::FLOAT && !std::isfinite(std::stod(literal->value))) {
+        throw std::out_of_range("FLOAT");
+      }
+    } catch (const std::exception&) {
+      addError(result, SemanticErrorCode::INCOMPATIBLE_TYPES,
+        "Literal numerico fuera de rango: " + literal->value, literal->value, literal->pos);
+      literal->inferredType = DataType::UNKNOWN;
+    }
     return literal->inferredType;
   }
 
@@ -266,3 +281,103 @@ SemanticResult SemanticAnalyzer::analyze(SelectStmtNode& statement) const {
   return result;
 }
 
+
+SemanticResult SemanticAnalyzer::analyze(const InsertStmtNode& stmt, tbl::Tuple& tuple) const {
+  SemanticResult result;
+  auto fail = [&](SemanticErrorCode code, const Token& t, const std::string& msg) {
+    addError(result, code, msg, t.lexeme, t.pos);
+  };
+  const auto* table = catalog.getTable(stmt.table.lexeme);
+  if (!table) {
+    fail(SemanticErrorCode::TABLE_NOT_FOUND, stmt.table, "Tabla inexistente: " + stmt.table.lexeme);
+    return result;
+  }
+  auto cols = catalog.getColumnsInOrdinalOrder(table->name);
+  if (stmt.values.size() != cols.size() || (!stmt.columns.empty() && stmt.columns.size() != cols.size())) {
+    fail(SemanticErrorCode::INCOMPATIBLE_TYPES, stmt.table, "Se requiere un valor para cada columna.");
+    return result;
+  }
+  tuple.resize(cols.size());
+  std::unordered_set<std::string> seen;
+  for (std::size_t i = 0; i < stmt.values.size(); ++i) {
+    std::size_t dest = i;
+    if (!stmt.columns.empty()) {
+      const auto& name = stmt.columns[i];
+      if (!seen.insert(normalize(name.lexeme)).second) {
+        fail(SemanticErrorCode::DUPLICATE_COLUMN, name, "Columna repetida: " + name.lexeme); continue;
+      }
+      dest = 0;
+      while (dest < cols.size() && normalize(cols[dest]->name) != normalize(name.lexeme)) ++dest;
+      if (dest == cols.size()) {
+        fail(SemanticErrorCode::COLUMN_NOT_FOUND, name, "Columna inexistente: " + name.lexeme); continue;
+      }
+    }
+    const Token& v = stmt.values[i];
+    try {
+      switch (cols[dest]->type) {
+        case DataType::INT: {
+          if (v.type != TokenType::INTEGER_LITERAL) throw std::invalid_argument("tipo");
+          long long n = std::stoll(v.lexeme);
+          if (n < INT32_MIN || n > INT32_MAX) throw std::out_of_range("INT");
+          tuple[dest] = static_cast<int32_t>(n); break;
+        }
+        case DataType::FLOAT: {
+          if (v.type != TokenType::INTEGER_LITERAL && v.type != TokenType::DECIMAL_LITERAL) throw std::invalid_argument("tipo");
+          double n = std::stod(v.lexeme);
+          if (!std::isfinite(n)) throw std::out_of_range("FLOAT");
+          tuple[dest] = n; break;
+        }
+        case DataType::VARCHAR: {
+          if (v.type != TokenType::STRING_LITERAL) throw std::invalid_argument("tipo");
+          auto str = v.lexeme.substr(1, v.lexeme.size()-2);
+          if (str.size() >= tbl::VARCHAR_WIDTH) throw std::out_of_range("VARCHAR");
+          tuple[dest] = str; break;
+        }
+        case DataType::BOOLEAN:
+          if (v.type != TokenType::BOOLEAN_LITERAL) throw std::invalid_argument("tipo");
+          tuple[dest] = normalize(v.lexeme) == "true"; break;
+        default: throw std::invalid_argument("tipo");
+      }
+    } catch (const std::exception&) {
+      fail(SemanticErrorCode::INCOMPATIBLE_TYPES, v, "Valor incompatible o fuera de rango para columna '" + cols[dest]->name + "'.");
+    }
+  }
+  result.valid = result.errors.empty();
+  return result;
+}
+
+SemanticResult SemanticAnalyzer::analyze(const DDLStmtNode& stmt) const {
+  SemanticResult result;
+  auto fail = [&](SemanticErrorCode code, const Token& token, const std::string& msg) {
+    addError(result, code, msg, token.lexeme, token.pos);
+  };
+  auto validName = [](const std::string& name) {
+    if (name.empty() || name.size() > 63) return false;
+    if (!(std::isalpha(static_cast<unsigned char>(name[0])) || name[0] == '_')) return false;
+    for (unsigned char c : name) if (!(std::isalnum(c) || c == '_')) return false;
+    return true;
+  };
+  if (!validName(stmt.name.lexeme)) fail(SemanticErrorCode::INVALID_OPERATOR, stmt.name, "Nombre invalido (maximo 63 caracteres).");
+  if (stmt.kind == DDLStmtNode::Kind::CreateTable) {
+    if (catalog.tableExists(stmt.name.lexeme)) fail(SemanticErrorCode::DUPLICATE_COLUMN, stmt.name, "Tabla ya existe: " + stmt.name.lexeme);
+    std::unordered_set<std::string> seen;
+    unsigned primaryKeys = 0;
+    std::size_t bytes = 0;
+    for (const auto& col : stmt.columns) {
+      if (!validName(col.name.lexeme)) fail(SemanticErrorCode::INVALID_OPERATOR, col.name, "Nombre de columna invalido.");
+      if (!seen.insert(normalize(col.name.lexeme)).second) fail(SemanticErrorCode::DUPLICATE_COLUMN, col.name, "Columna duplicada: " + col.name.lexeme);
+      auto typeName = col.type.lexeme;
+      std::transform(typeName.begin(), typeName.end(), typeName.begin(), [](unsigned char c) { return std::toupper(c); });
+      try {
+        auto type = dataTypeFromString(typeName);
+        bytes += tbl::columnSize(type);
+        if (col.primaryKey && type != DataType::INT) fail(SemanticErrorCode::INCOMPATIBLE_TYPES, col.type, "PRIMARY KEY requiere INT.");
+      } catch (const std::exception&) { fail(SemanticErrorCode::INCOMPATIBLE_TYPES, col.type, "Tipo no admitido: " + col.type.lexeme); }
+      if (col.primaryKey) ++primaryKeys;
+    }
+    if (primaryKeys > 1) fail(SemanticErrorCode::INVALID_OPERATOR, stmt.name, "Solo se admite una clave primaria.");
+    if (bytes == 0 || bytes > storage::PAGE_SIZE - storage::PAGE_HEADER) fail(SemanticErrorCode::INCOMPATIBLE_TYPES, stmt.name, "Tamano de registro no admitido.");
+  }
+  result.valid = result.errors.empty();
+  return result;
+}

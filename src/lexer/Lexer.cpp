@@ -60,7 +60,9 @@ Token Lexer::getNextToken() {
   }
 
   // 2. LITERALES NUMÉRICOS
-  if (std::isdigit(static_cast<unsigned char>(c))) {
+  if (std::isdigit(static_cast<unsigned char>(c)) ||
+      (c == '-' && currentPos + 1 < static_cast<int>(input.size()) &&
+       std::isdigit(static_cast<unsigned char>(input[currentPos + 1])))) {
 
     token.lexeme += advance();
 
@@ -165,6 +167,12 @@ Token Lexer::getNextToken() {
       token.type = TokenType::TOKEN_ERROR;
     }
 
+    return token;
+  }
+
+  if (c == '(' || c == ')') {
+    token.lexeme += advance();
+    token.type = c == '(' ? TokenType::LPAREN : TokenType::RPAREN;
     return token;
   }
 

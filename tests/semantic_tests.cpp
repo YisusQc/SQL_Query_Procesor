@@ -32,7 +32,7 @@ int main() {
   Pipeline p;
   check(p.firstFollow.isLL1(), "La gramatica extendida sigue siendo LL(1)");
   check(p.table.isValid(), "La tabla LL(1) extendida no tiene conflictos");
-  check(p.grammar.getProductions().size() == 28, "Existen 28 producciones");
+  check(p.grammar.getProductions().size() == 47, "Existen 47 producciones (SELECT, INSERT y DDL)");
   check(p.catalog.loadFromFile("catalog/schema.json"), "Carga el catalogo");
 
   SemanticAnalyzer analyzer(p.catalog);

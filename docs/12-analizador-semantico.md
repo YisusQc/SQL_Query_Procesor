@@ -58,3 +58,9 @@ La semántica **sí usa `catalog/schema.json`**, pero **no lee registros**. El m
 
 `QueryService::run(sql)` ejecuta `parser.parse(false,false)`, luego `analyzer.analyze(*parsed.ast)` únicamente cuando `accepted && ast`. Este aislamiento evita que una consulta inválida llegue al escáner de filas. La respuesta al cliente es textual; el AST permanece en el servidor.
 
+
+Para INSERT, `SemanticAnalyzer::analyze(InsertStmtNode, Tuple&)` valida tabla, lista completa de columnas sin duplicados, cantidad, tipos, rango numérico y longitud VARCHAR. Produce una tupla en orden ordinal. La unicidad de la clave primaria se comprueba posteriormente bajo el bloqueo exclusivo de la tabla, antes de escribir; véase [15](15-insert-y-actualizacion-del-indice.md).
+
+Para DDL, `SemanticAnalyzer::analyze(DDLStmtNode)` valida nombres, columnas, tipos, tamaño de registro y PRIMARY KEY INT única; la existencia de bases se comprueba en `DatabaseManager`.
+
+Los literales numéricos de SELECT también se comprueban antes de ejecutar: INT debe caber en 32 bits y FLOAT debe ser finito. Esto evita discrepancias entre Index Scan y Seq Scan por conversiones fuera de rango.

@@ -109,6 +109,17 @@ int main() {
   check(svc.run("SELECT * FROM estudiantes WHERE nombre > 5;").rfind("ERROR", 0) == 0, "error semantico (tipos) -> ERROR");
   check(parse(svc.run("SELECT id FROM estudiantes WHERE id = 5;")).ok, "el servicio sigue funcionando tras los errores");
 
+  // Evita que la conversion a INT32 produzca resultados distintos con/sin indice.
+  for (const auto* literal : {"4294967297", "9223372036854775807", "-2147483649"}) {
+    const std::string query = std::string("SELECT id FROM estudiantes WHERE id = ") + literal + ";";
+    svc.setUseIndexes(true); auto indexed = svc.run(query);
+    svc.setUseIndexes(false); auto sequential = svc.run(query);
+    check(indexed.find("ERROR SEMANTICO") != std::string::npos &&
+          sequential.find("ERROR SEMANTICO") != std::string::npos,
+          std::string("literal INT fuera de rango se rechaza con ambos accesos: ") + literal);
+  }
+  svc.setUseIndexes(true);
+
   // 6. Concurrencia: 8 hilos x 100 consultas, cada resultado se valida
   {
     std::atomic<int> bad{0};

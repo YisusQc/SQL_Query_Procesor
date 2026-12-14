@@ -81,7 +81,7 @@ int main(int argc, char* argv[]) {
 
   // 6. Resultado
 
-  if (!result.accepted || !result.ast) {
+  if (!result.accepted || (!result.ast && !result.insertAst && !result.ddlAst)) {
     return 1;
   }
 
@@ -94,7 +94,8 @@ int main(int argc, char* argv[]) {
 
   SemanticAnalyzer analyzer(catalog);
 
-  SemanticResult semantic = analyzer.analyze(*result.ast);
+  tbl::Tuple tuple;
+  SemanticResult semantic = result.ddlAst ? analyzer.analyze(*result.ddlAst) : (result.insertAst ? analyzer.analyze(*result.insertAst, tuple) : analyzer.analyze(*result.ast));
 
   if (!semantic.valid) {
     for (const auto& error : semantic.errors) {
@@ -108,7 +109,9 @@ int main(int argc, char* argv[]) {
   }
 
   std::cout << "\n========== AST DECORADO ==========\n";
-  ASTPrinter::print(*result.ast, std::cout);
+  if (result.ast) ASTPrinter::print(*result.ast, std::cout);
+  else if (result.insertAst) std::cout << "INSERT INTO " << result.insertAst->table.lexeme << " (" << tuple.size() << " valores)\n";
+  else std::cout << "DDL " << result.ddlAst->name.lexeme << "\n";
   std::cout << "\nConsulta semanticamente valida.\n";
 
   return 1;

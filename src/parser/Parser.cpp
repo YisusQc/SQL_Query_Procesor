@@ -298,7 +298,12 @@ ParseResult Parser::parse(bool showTrace, bool showDiagnostics) const {
             try {
               ASTTranslator translator;
 
-              result.ast = translator.build(*parseTree);
+              if (parseTree->productionId == 39 || parseTree->productionId == 40)
+                result.ddlAst = translator.buildDDL(*parseTree);
+              else if (parseTree->productionId == 29)
+                result.insertAst = translator.buildInsert(*parseTree);
+              else
+                result.ast = translator.build(*parseTree);
 
               result.accepted = true;
             }

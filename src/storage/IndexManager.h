@@ -3,10 +3,10 @@
 
 // Administra un indice B+ por tabla sobre su clave primaria INT. Los indices
 // se construyen por carga masiva (bulk load) la primera vez que una tabla se
-// consulta (o con warmUp al iniciar). Despues son de solo lectura.
+// consulta (o con warmUp al iniciar). INSERT actualiza el arbol existente.
 //
-// Concurrencia: std::shared_mutex. Las consultas toman shared_lock (muchos
-// lectores a la vez); solo la construccion de un indice toma unique_lock.
+// QueryService protege cada arbol con el mutex de su tabla; el mutex de este
+// administrador protege el mapa, la construccion y la actualizacion.
 
 #include <algorithm>
 #include <cctype>
@@ -68,7 +68,8 @@ public:
       : catalog(cat), dataDir(std::move(dir)), degree(t) {}
 
   // Devuelve el indice de la tabla (construyendolo si hace falta) o nullptr.
-  // El puntero sigue siendo valido mientras viva el IndexManager.
+  // El puntero requiere que el llamador mantenga el bloqueo de la tabla;
+  // invalidate() y la sustitucion del gestor terminan su vida.
   const TableIndex* get(const std::string& table) {
     const std::string key = lower(table);
     {
@@ -80,6 +81,25 @@ public:
     auto it = indexes.find(key);                       // otro hilo pudo construirlo
     if (it == indexes.end()) it = indexes.emplace(key, build(key)).first;
     return it->second.tree ? &it->second : nullptr;
+  }
+
+  // El llamador mantiene el bloqueo exclusivo de la tabla; nunca se modifica
+  // un arbol mientras otro hilo lo consulta.
+  void insert(const std::string& table, int32_t key, storage::RowID rid) {
+    std::unique_lock<std::shared_mutex> lk(mtx);
+    auto it = indexes.find(lower(table));
+    if (it == indexes.end() || !it->second.tree) return;
+    try {
+      if (!it->second.tree->insert(key, rid)) throw std::runtime_error("Clave duplicada en indice");
+    } catch (...) {
+      indexes.erase(it); // reconstruccion diferida desde el heap
+      throw;
+    }
+  }
+
+  void invalidate(const std::string& table) {
+    std::unique_lock<std::shared_mutex> lk(mtx);
+    indexes.erase(lower(table));
   }
 
   void warmUp(const std::vector<std::string>& tables) {
